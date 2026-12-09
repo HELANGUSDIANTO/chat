@@ -135,6 +135,10 @@ def serve_sw():
 
 if __name__ == '__main__':
     init_db()
-    # Railway ngasih port lewat variabel PORT. Kalau nggak ada, baru pakai 5002
-    port = int(os.environ.get('PORT', 5002))
-    socketio.run(app, debug=False, host='0.0.0.0', port=port)
+    # Cek apakah kita sedang berjalan di Railway (production) atau lokal
+    if os.environ.get('RAILWAY_ENVIRONMENT'):
+        # Di Railway, cukup diamkan. Gunicorn yang akan menjalankan.
+        print("Running in production mode via Gunicorn")
+    else:
+        # Di laptop, jalankan pakai socketio.run seperti biasa
+        socketio.run(app, debug=True, host='0.0.0.0', port=5002)
