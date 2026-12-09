@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, make_response, jsonify
 from flask_socketio import SocketIO, send, emit
 import sqlite3
 from datetime import datetime
+import os
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
@@ -131,9 +132,6 @@ from flask import send_from_directory
 @app.route('/static/sw.js')
 def serve_sw():
     return send_from_directory('static', 'sw.js', mimetype='application/javascript')
-
-
-import os
 
 if __name__ == '__main__':
     init_db()
