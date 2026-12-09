@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CHAT</title>
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#075e54">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-body: linear-gradient(135deg, #1e130c, #9a8478);
+            --bg-chat: #efeae2; --bg-header: linear-gradient(135deg, #075e54, #128c7e);
+            --bg-input: #f0f0f0; --text-main: #303030; --bubble-me: #dcf8c6;
+            --bubble-you: #ffffff; --text-input: #333;
+        }
+        body.dark-mode {
+            --bg-body: #0a0a0a; --bg-chat: #0b141a; --bg-header: #202c33;
+            --bg-input: #2a3942; --text-main: #e9edef; --bubble-me: #005c4b;
+            --bubble-you: #202c33; --text-input: #d1d7db;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', sans-serif; transition: background 0.3s, color 0.3s; }
+        body { background: var(--bg-body); display: flex; justify-content: center; align-items: center; height: 100vh; }
+
+        /* --- TAMPILAN LOGIN (MUNCUL DI AWAL) --- */
+        #loginScreen {
+            position: fixed; inset: 0; background: var(--bg-body);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 9999; color: white;
+        }
+        #loginScreen h2 { margin-bottom: 20px; font-weight: 400; }
+        #loginScreen input {
+            padding: 15px 20px; border-radius: 30px; border: none; outline: none;
+            font-size: 16px; width: 80%; max-width: 300px; text-align: center; margin-bottom: 15px;
+        }
+        #loginScreen button {
+            padding: 12px 30px; border-radius: 30px; border: none; background: #128c7e;
+            color: white; font-weight: 600; cursor: pointer; font-size: 16px;
+        }
+
+        /* --- TAMPILAN CHAT UTAMA --- */
+        .chat-container { width: 100%; max-width: 420px; height: 85vh; background-color: var(--bg-chat); border-radius: 15px; box-shadow: 0 15px 35px rgba(0,0,0,0.3); display: flex; flex-direction: column; overflow: hidden; background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); background-repeat: repeat; background-size: 300px; background-blend-mode: overlay; display: none; /* Disembunyikan dulu sebelum login */ }
+
+        .header { background: var(--bg-header); color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 1.1rem; box-shadow: 0 2px 5px rgba(0,0,0,0.2); z-index: 10; }
+        .header-title { flex: 1; text-align: center; margin-left: 25px; }
+        .btn-theme { background: rgba(255,255,255,0.2); border: none; color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; font-size: 1.2rem; }
+        
+        #typingIndicator { font-size: 12px; color: #888; padding: 5px 20px; height: 25px; font-style: italic; display: none; }
+        .chat-box { flex: 1; padding: 15px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+
+        .message-wrap { display: flex; flex-direction: column; max-width: 80%; animation: popIn 0.3s ease-out; }
+        .message-wrap.me { align-self: flex-end; align-items: flex-end; }
+        .message-wrap.you { align-self: flex-start; align-items: flex-start; }
+        .sender-name { font-size: 11px; color: #666; margin-bottom: 3px; margin-left: 5px;}
+        body.dark-mode .sender-name { color: #aebac1; }
+
+        .bubble { padding: 8px 12px; border-radius: 10px; font-size: 14px; color: var(--text-main); position: relative; box-shadow: 0 1px 2px rgba(0,0,0,0.15); word-wrap: break-word; }
+        .message-wrap.me .bubble { background: var(--bubble-me); border-radius: 10px 10px 0 10px; }
+        .message-wrap.you .bubble { background: var(--bubble-you); border-radius: 10px 10px 10px 0; }
+
+        .time-stamp { font-size: 10px; color: #888; margin-top: 4px; text-align: right; }
+
+        .input-area { display: flex; padding: 15px; background: var(--bg-input); align-items: center; }
+        input[type="text"]#messageInput { flex: 1; padding: 12px 15px; border: none; border-radius: 25px; outline: none; font-size: 14px; background: var(--bg-chat); color: var(--text-input); }
+
+        button.btn-send { background: #128c7e; color: white; border: none; width: 45px; height: 45px; border-radius: 50%; margin-left: 10px; cursor: pointer; display: flex; justify-content: center; align-items: center; transition: 0.2s; }
+        button.btn-send svg { width: 20px; height: 20px; fill: white; margin-left: 3px; }
+        button.btn-send:hover { transform: scale(1.05); }
+
+        @keyframes popIn { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .chat-box::-webkit-scrollbar { width: 6px; }
+        .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+        <!-- LAYAR LOGIN (MUNCUL PERTAMA KALI) -->
+    <div id="loginScreen" style="display: flex; flex-direction: column; justify-content: center; align-items: center;">
+        <h2>Area Rahasia ❤️</h2>
+        <input type="text" id="loginName" placeholder="Siapa namamu?" maxlength="15" style="margin-bottom: 10px;">
+        <input type="password" id="loginPassword" placeholder="Password Rahasia" style="margin-bottom: 15px;">
+        <button onclick="simpanNama()">Masuk</button>
+        <p id="errorMsg" style="color: #ff4d4d; margin-top: 10px; display: none;">Password salah, sayang!</p>
+    </div>
+
+    <!-- APLIKASI CHAT UTAMA -->
+    <div class="chat-container" id="chatContainer">
+        <div class="header">
+            <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
+            <div class="header-title">❤️ Fake WhatsApp ❤️</div>
+            <div style="width: 35px;"></div>
+            <!-- TOMBOL LOGOUT BARU -->
+            <button class="btn-theme" onclick="logout()" title="Keluar dari Chat" style="font-size: 0.9rem;">🚪</button>
+        </div>
+        
+        <div id="typingIndicator">Seseorang sedang mengetik...</div>
+        
+        <div class="chat-box" id="chatBox"></div>
+        
+        <div class="input-area">
+            <!-- Kolom Nama Sudah Dihapus! -->
+            <input type="text" id="messageInput" placeholder="Ketik pesan sayang..." autocomplete="off">
+            <button class="btn-send" id="btnKirim">
+                <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+            </button>
+        </div>
+    </div>
+
+    <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3"></audio>
+
+    <script>
+        const socket = io();
+        const themeBtn = document.getElementById('themeToggle');
+        const chatBox = document.getElementById('chatBox');
+        const typingIndicator = document.getElementById('typingIndicator');
+        
+        let myName = ""; // Variabel untuk menyimpan nama kita
+
+                        // --- LOGIKA CEK LOGIN ---
+        function cekLogin() {
+            let savedName = localStorage.getItem('namaSaya');
+            
+            if (savedName && savedName.trim() !== "") {
+                // Jika nama ada, langsung masuk
+                myName = savedName;
+                document.getElementById('loginScreen').style.display = 'none';
+                document.getElementById('chatContainer').style.display = 'flex';
+                
+                // (Opsional) Fokuskan kursor ke kolom chat
+                setTimeout(() => document.getElementById('messageInput').focus(), 500);
+            } else {
+                // Jika tidak ada, tampilkan login
+                document.getElementById('loginScreen').style.display = 'flex';
+                document.getElementById('chatContainer').style.display = 'none';
+            }
+        }
+        window.onload = cekLogin;
+
+                // --- LOGIKA LOGIN DENGAN PASSWORD ---
+        const PASSWORD_RAHASIA = "123"; // <--- GANTI PASSWORD DI SINI
+
+        function simpanNama() {
+            let inputName = document.getElementById('loginName').value.trim();
+            let inputPass = document.getElementById('loginPassword').value;
+            let errorMsg = document.getElementById('errorMsg');
+
+            if (inputName === "") return alert("Nama tidak boleh kosong!");
+            if (inputPass !== PASSWORD_RAHASIA) {
+                errorMsg.style.display = 'block';
+                return;
+            }
+
+            errorMsg.style.display = 'none';
+            myName = inputName;
+            localStorage.setItem('namaSaya', myName); // Simpan ke browser
+            
+            // Sembunyikan login, munculkan chat
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('chatContainer').style.display = 'flex';
+        }
+
+                // --- FUNGSI LOGOUT ---
+        function logout() {
+            if (confirm("Apakah kamu yakin ingin keluar dari chat?")) {
+                // Hapus nama dari memori browser
+                localStorage.removeItem('namaSaya');
+                myName = "";
+                
+                // Reload halaman agar kembali ke layar login
+                location.reload();
+            }
+        }
+        
+
+        // --- LOGIKA DARK MODE ---
+        if (localStorage.getItem('theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+            themeBtn.innerText = '☀️';
+        }
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            if (document.body.classList.contains('dark-mode')) {
+                themeBtn.innerText = '☀️'; localStorage.setItem('theme', 'dark');
+            } else {
+                themeBtn.innerText = '🌙'; localStorage.setItem('theme', 'light');
+            }
+        }
+
+        // --- FUNGSI TAMPILKAN PESAN ---
+        function tampilkanPesan(data) {
+            // Bandingkan nama pengirim dengan nama kita
+            const isMe = (data.pengirim === myName);
+
+            const wrap = document.createElement('div');
+            wrap.className = `message-wrap ${isMe ? 'me' : 'you'}`;
+
+            if (!isMe) {
+                const nameEl = document.createElement('div');
+                nameEl.className = 'sender-name';
+                nameEl.textContent = data.pengirim;
+                wrap.appendChild(nameEl);
+            }
+
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            bubble.textContent = data.isi;
+            wrap.appendChild(bubble);
+
+            const time = document.createElement('div');
+            time.className = 'time-stamp';
+            time.textContent = data.waktu;
+            bubble.appendChild(time);
+
+            chatBox.appendChild(wrap);
+            chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
+        }
+
+        socket.on('load_history', function(riwayat) {
+            chatBox.innerHTML = ''; 
+            riwayat.forEach(pesan => tampilkanPesan(pesan));
+        });
+
+        socket.on('message', function(data) {
+            tampilkanPesan(data);
+            if (data.pengirim !== myName) {
+                document.getElementById('notifSound').play().catch(e => console.log("Audio diblokir"));
+            }
+        });
+
+        // --- INDIKATOR TYPING ---
+        let typingTimer;
+        document.getElementById('messageInput').addEventListener('input', function() {
+            socket.emit('typing', { nama: myName });
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(() => { socket.emit('stop_typing'); }, 1500); 
+        });
+
+        socket.on('typing', function(data) {
+            typingIndicator.textContent = `${data.nama} sedang mengetik...`;
+            typingIndicator.style.display = 'block';
+        });
+        socket.on('stop_typing', function() { typingIndicator.style.display = 'none'; });
+
+        // --- FUNGSI KIRIM PESAN ---
+        function kirimPesan() {
+            const input = document.getElementById('messageInput');
+            const pesan = input.value.trim();
+            
+            if (pesan !== "") {
+                socket.send({ pengirim: myName, isi: pesan }); // Pakai variabel myName
+                input.value = ''; 
+                socket.emit('stop_typing'); 
+            }
+        }
+
+        document.getElementById('btnKirim').addEventListener('click', kirimPesan);
+        document.getElementById('messageInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') kirimPesan();
+        });
+    </script>
+    <script>
+        // Daftarkan Service Worker (syarat PWA)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/static/sw.js');
+        }
+    </script>
+</body>
+</html>
