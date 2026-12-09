@@ -133,6 +133,10 @@ def serve_sw():
     return send_from_directory('static', 'sw.js', mimetype='application/javascript')
 
 
+import os
+
 if __name__ == '__main__':
-    init_db() # Buat database saat pertama kali dijalankan
-    socketio.run(app, debug=True, host='0.0.0.0', port=5002)
+    init_db()
+    # Railway ngasih port lewat variabel PORT. Kalau nggak ada, baru pakai 5002
+    port = int(os.environ.get('PORT', 5002))
+    socketio.run(app, debug=False, host='0.0.0.0', port=port)
