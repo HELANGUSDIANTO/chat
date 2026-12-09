@@ -1,0 +1,15 @@
+{
+  "name": "Fake WhatsApp Kita",
+  "short_name": "ChatKita",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#075e54",
+  "theme_color": "#075e54",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3670/3670051.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

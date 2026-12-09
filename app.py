@@ -1,0 +1,138 @@
+from flask import Flask, render_template, request, make_response, jsonify
+from flask_socketio import SocketIO, send, emit
+import sqlite3
+from datetime import datetime
+
+app = Flask(__name__)
+app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
+socketio = SocketIO(app, cors_allowed_origins="*")
+
+DB_PATH = 'chat.db'
+
+# --- SETUP DATABASE ---
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS pesan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pengirim TEXT,
+            isi TEXT,
+            waktu TEXT
+        )
+    ''')
+    conn.commit()
+    conn.close()
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+# --- FUNGSI AMBIL RIWAYAT CHAT ---
+@socketio.on('connect')
+def handle_connect():
+    # Saat user masuk, kirimkan semua riwayat chat dari database
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT pengirim, isi, waktu FROM pesan ORDER BY id ASC")
+    rows = c.fetchall()
+    conn.close()
+    
+    # Format datanya jadi list of dictionary
+    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2]} for r in rows]
+    emit('load_history', riwayat)
+
+# --- FUNGSI TERIMA PESAN BARU ---
+@socketio.on('message')
+def handle_message(data):
+    # data berisi {'pengirim': 'Helan', 'isi': 'Halo'}
+    waktu_sekarang = datetime.now().strftime("%H:%M")
+    
+    # 1. Simpan ke Database
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("INSERT INTO pesan (pengirim, isi, waktu) VALUES (?, ?, ?)", 
+              (data['pengirim'], data['isi'], waktu_sekarang))
+    conn.commit()
+    conn.close()
+
+    # 2. Siarkan pesan ke semua orang
+    emit('message', {
+        'pengirim': data['pengirim'],
+        'isi': data['isi'],
+        'waktu': waktu_sekarang
+    }, broadcast=True)
+
+# --- FUNGSI INDIKATOR MENGETIK ---
+@socketio.on('typing')
+def handle_typing(data):
+    # Siarkan ke orang LAIN (bukan pengirimnya) kalau dia sedang mengetik
+    emit('typing', data, broadcast=True, include_self=False)
+
+@socketio.on('stop_typing')
+def handle_stop_typing():
+    emit('stop_typing', broadcast=True, include_self=False)
+
+
+
+# ==========================================
+# FITUR ADMIN: MENGHAPUS RIWAYAT CHAT
+# ==========================================
+ADMIN_PIN = "123456" # GANTI PIN INI DENGAN PIN RAHASIAMU
+
+@app.route('/admin-chat', methods=['GET', 'POST'])
+def admin_chat():
+    # Cek PIN
+    if request.method == 'POST' and 'login' in request.form:
+        if request.form['pin'] == ADMIN_PIN:
+            resp = make_response(render_template('admin_chat.html', login_sukses=True))
+            resp.set_cookie('admin_chat_login', 'true', max_age=3600) # Berlaku 1 jam
+            return resp
+        else:
+            return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
+
+    # Jika sudah login
+    if request.cookies.get('admin_chat_login') == 'true':
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
+        rows = c.fetchall()
+        conn.close()
+        return render_template('admin_chat.html', login_sukses=True, data_chat=rows)
+    
+    return render_template('admin_chat.html', login_sukses=False)
+
+@app.route('/admin-hapus-chat/<int:id_chat>', methods=['POST'])
+def admin_hapus_chat(id_chat):
+    if request.cookies.get('admin_chat_login') == 'true':
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("DELETE FROM pesan WHERE id = ?", (id_chat,))
+        conn.commit()
+        conn.close()
+        return jsonify({'status': 'ok', 'message': 'Pesan berhasil dihapus'})
+    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
+
+@app.route('/admin-hapus-semua-chat', methods=['POST'])
+def admin_hapus_semua_chat():
+    if request.cookies.get('admin_chat_login') == 'true':
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("DELETE FROM pesan")
+        conn.commit()
+        conn.close()
+        return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
+    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
+
+from flask import send_from_directory
+
+# ... (kode lainnya) ...
+
+@app.route('/static/sw.js')
+def serve_sw():
+    return send_from_directory('static', 'sw.js', mimetype='application/javascript')
+
+
+if __name__ == '__main__':
+    init_db() # Buat database saat pertama kali dijalankan
+    socketio.run(app, debug=True, host='0.0.0.0', port=5002)

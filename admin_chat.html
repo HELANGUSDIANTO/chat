@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Riwayat Chat</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #e9ecef; margin: 0; padding: 20px; font-size: 14px; }
+        .container { max-width: 800px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #dee2e6; padding-bottom: 15px; margin-bottom: 20px; }
+        h1 { color: #343a40; margin: 0; font-size: 1.5rem; }
+        
+        .pin-box { text-align: center; padding: 40px 0; }
+        input[type="password"] { padding: 10px; font-size: 1rem; border: 1px solid #ced4da; border-radius: 4px; width: 200px; margin-bottom: 10px; }
+        .btn { background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
+        .btn:hover { background: #0056b3; }
+        .btn-danger { background: #dc3545; }
+        .btn-danger:hover { background: #c82333; }
+        .error { color: #dc3545; margin-bottom: 15px; }
+
+        .table-responsive { overflow-x: auto; width: 100%; max-height: 500px; overflow-y: auto;}
+        table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dee2e6; }
+        th, td { padding: 10px 12px; border: 1px solid #dee2e6; text-align: left; vertical-align: top; }
+        th { background-color: #f8f9fa; color: #495057; font-weight: 600; position: sticky; top: 0; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        tr:hover { background-color: #f1f3f5; }
+        
+        .btn-hapus { background: #dc3545; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .btn-hapus:hover { background: #c82333; }
+        
+        .footer-info { margin-top: 15px; display: flex; justify-content: space-between; color: #6c757d; font-size: 13px; }
+    </style>
+</head>
+<body>
+  <div class="container">
+    
+    {% if not login_sukses %}
+      <div class="pin-box">
+        <h1 style="border: none; margin-bottom: 20px;">🔒 Akses Admin Chat</h1>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <form method="POST">
+          <input type="password" name="pin" placeholder="Masukkan PIN Admin" required>
+          <br>
+          <button type="submit" name="login" value="1" class="btn">Buka Panel Admin</button>
+        </form>
+      </div>
+    {% else %}
+      <div class="header">
+        <h1>💬 Riwayat Chat Database</h1>
+        <div>
+          <a href="/" class="btn" style="background: #6c757d; margin-right: 10px;">Kembali ke Chat</a>
+          <button onclick="hapusSemua()" class="btn btn-danger">Kosongkan Obrolan</button>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th width="50">ID</th>
+              <th width="100">Waktu</th>
+              <th width="120">Pengirim</th>
+              <th>Pesan</th>
+              <th width="80">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tabel-body">
+            {% for row in data_chat %}
+            <tr id="baris-{{ row[0] }}">
+              <td>{{ row[0] }}</td>
+              <td style="font-size: 12px; color: #6c757d;">{{ row[3] }}</td>
+              <td><strong>{{ row[1] }}</strong></td>
+              <td>{{ row[2] }}</td>
+              <td>
+                <button class="btn-hapus" onclick="hapusData('{{ row[0] }}')">Hapus</button>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" style="text-align: center; padding: 20px; color: #6c757d;">Tidak ada riwayat chat.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      
+      <div class="footer-info">
+        <span>Total Pesan: <strong id="total-data">{{ data_chat|length }}</strong></span>
+      </div>
+    {% endif %}
+  </div>
+
+  <script>
+    async function hapusData(id) {
+      if (!confirm(`Hapus pesan dengan ID ${id}?`)) return;
+      try {
+        const res = await fetch(`/admin-hapus-chat/${id}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          document.getElementById(`baris-${id}`).remove();
+          updateTotal(-1);
+        } else { alert('Gagal: ' + data.message); }
+      } catch (err) { alert('Error jaringan.'); }
+    }
+
+    async function hapusSemua() {
+      if (!confirm('⚠️ PERINGATAN! Semua riwayat chat akan dihapus permanen. Lanjutkan?')) return;
+      try {
+        const res = await fetch('/admin-hapus-semua-chat', { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          document.getElementById('tabel-body').innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #6c757d;">Tidak ada riwayat chat.</td></tr>';
+          document.getElementById('total-data').textContent = '0';
+        } else { alert('Gagal: ' + data.message); }
+      } catch (err) { alert('Error jaringan.'); }
+    }
+
+    function updateTotal(perubahan) {
+      const totalEl = document.getElementById('total-data');
+      if (totalEl) {
+        let total = parseInt(totalEl.textContent) + perubahan;
+        totalEl.textContent = total < 0 ? 0 : total;
+      }
+    }
+  </script>
+</body>
+</html>
