@@ -6,11 +6,9 @@ import os
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
-socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
-
 DB_PATH = 'chat.db'
 
-# --- SETUP DATABASE ---
+# Tambahkan baris ini agar database selalu dibuat saat server menyala
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -24,6 +22,11 @@ def init_db():
     ''')
     conn.commit()
     conn.close()
+
+# Panggil fungsinya di sini
+init_db()
+
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
 
 @app.route('/')
 def index():
@@ -135,11 +138,7 @@ def serve_sw():
     return send_from_directory('static', 'sw.js', mimetype='application/javascript')
 
 if __name__ == '__main__':
-    init_db()
-    # Cek apakah kita sedang berjalan di Railway (production) atau lokal
     if os.environ.get('RAILWAY_ENVIRONMENT'):
-        # Di Railway, cukup diamkan. Gunicorn yang akan menjalankan.
         print("Running in production mode via Gunicorn")
     else:
-        # Di laptop, jalankan pakai socketio.run seperti biasa
         socketio.run(app, debug=True, host='0.0.0.0', port=5002)
