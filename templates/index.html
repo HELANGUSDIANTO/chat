@@ -113,7 +113,7 @@
     <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3"></audio>
 
     <script>
-       const socket = io({ transports: ['websocket'] }); 
+      const socket = io({ transports: ['polling'], secure: true }); 
         
         const themeBtn = document.getElementById('themeToggle');
         socket.on('connect', () => {
