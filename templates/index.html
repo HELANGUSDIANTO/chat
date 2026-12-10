@@ -113,10 +113,17 @@
     <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3"></audio>
 
     <script>
-        const socket = io();
-        const themeBtn = document.getElementById('themeToggle');
-        const chatBox = document.getElementById('chatBox');
-        const typingIndicator = document.getElementById('typingIndicator');
+       const socket = io({ 
+    transports: ['websocket', 'polling'] 
+        });
+
+        socket.on('connect', () => {
+    console.log("✅ BERHASIL TERSAMBUNG KE SERVER RAILWAY!");
+        });
+
+        socket.on('connect_error', (err) => {
+    console.error("❌ GAGAL TERSAMBUNG:", err.message);
+        });
         
         let myName = ""; // Variabel untuk menyimpan nama kita
 
@@ -245,21 +252,35 @@
         });
         socket.on('stop_typing', function() { typingIndicator.style.display = 'none'; });
 
-        // --- FUNGSI KIRIM PESAN ---
+               // --- FUNGSI KIRIM PESAN ---
         function kirimPesan() {
             const input = document.getElementById('messageInput');
             const pesan = input.value.trim();
             
             if (pesan !== "") {
-                socket.send({ pengirim: myName, isi: pesan }); // Pakai variabel myName
-                input.value = ''; 
+                // Kirim ke server
+                socket.send({ pengirim: myName, isi: pesan }); 
+                input.value = ''; // Kosongkan kolom
                 socket.emit('stop_typing'); 
             }
         }
 
-        document.getElementById('btnKirim').addEventListener('click', kirimPesan);
-        document.getElementById('messageInput').addEventListener('keypress', function (e) {
-            if (e.key === 'Enter') kirimPesan();
+        // Pasang event listener dengan pengaman (memastikan elemen ada)
+        window.addEventListener('load', () => {
+            const btn = document.getElementById('btnKirim');
+            const inputPesan = document.getElementById('messageInput');
+            
+            if (btn) {
+                btn.addEventListener('click', kirimPesan);
+            } else {
+                console.log("⚠️ Tombol Kirim tidak ditemukan!");
+            }
+            
+            if (inputPesan) {
+                inputPesan.addEventListener('keypress', function (e) {
+                    if (e.key === 'Enter') kirimPesan();
+                });
+            }
         });
     </script>
     <script>
