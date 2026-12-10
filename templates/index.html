@@ -125,6 +125,7 @@
         });
         
         let myName = ""; // Variabel untuk menyimpan nama kita
+        let unreadCount = 0;
 
                         // --- LOGIKA CEK LOGIN ---
         function cekLogin() {
@@ -239,18 +240,26 @@
             riwayat.forEach(pesan => tampilkanPesan(pesan));
         });
 
-                socket.on('message', function(data) {
+        socket.on('message', function(data) {
             tampilkanPesan(data);
             
-            // Jika pesan bukan dari kita, mainkan suara dan notifikasi
+            // Jika pesan bukan dari kita
             if (data.pengirim !== myName) {
                 document.getElementById('notifSound').play().catch(e => console.log("Audio diblokir"));
                 
-                // Tampilkan notifikasi
+                // 1. Tambah hitungan belum dibaca
+                unreadCount++;
+                
+                // 2. Pasang Badge (Angka Merah) di ikon PWA
+                if ('setAppBadge' in navigator) {
+                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error:", err));
+                }
+
+                // 3. Tampilkan Notifikasi bawaan browser
                 if (Notification.permission === "granted") {
                     new Notification(`Pesan baru dari ${data.pengirim}`, {
                         body: data.isi,
-                        icon: 'https://cdn-icons-png.flaticon.com/512/3670/3670051.png' // Ikon WhatsApp
+                        icon: 'https://cdn-icons-png.flaticon.com/512/3670/3670051.png'
                     });
                 }
             }
@@ -298,6 +307,15 @@
                 });
             }
         });
+
+                // Hapus badge saat jendela aplikasi difokuskan (dibuka)
+        window.addEventListener('focus', () => {
+            unreadCount = 0;
+            if ('clearAppBadge' in navigator) {
+                navigator.clearAppBadge().catch(err => console.log(err));
+            }
+        });
+        
     </script>
     <script>
         // Daftarkan Service Worker (syarat PWA)
