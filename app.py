@@ -3,6 +3,8 @@ from flask_socketio import SocketIO, send, emit
 import sqlite3
 from datetime import datetime
 import os
+from datetime import datetime
+import pytz 
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
@@ -52,7 +54,9 @@ def handle_message(data):
     # data harusnya berisi {'pengirim': 'toni', 'isi': 'Tes paksa'}
     print(f"Pesan diterima dari {data.get('pengirim')}: {data.get('isi')}")
     
-    waktu_sekarang = datetime.now().strftime("%H:%M")
+    # Set zona waktu Jakarta
+        tz_jakarta = pytz.timezone('Asia/Jakarta')
+        waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
     
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
