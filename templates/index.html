@@ -163,6 +163,15 @@
             errorMsg.style.display = 'none';
             myName = inputName;
             localStorage.setItem('namaSaya', myName); // Simpan ke browser
+                        
+            // Minta izin notifikasi
+            if ("Notification" in window) {
+                Notification.requestPermission().then(function (permission) {
+                    if (permission === "granted") {
+                        console.log("✅ Izin notifikasi diberikan!");
+                    }
+                });
+            }
             
             // Sembunyikan login, munculkan chat
             document.getElementById('loginScreen').style.display = 'none';
@@ -230,10 +239,20 @@
             riwayat.forEach(pesan => tampilkanPesan(pesan));
         });
 
-        socket.on('message', function(data) {
+                socket.on('message', function(data) {
             tampilkanPesan(data);
+            
+            // Jika pesan bukan dari kita, mainkan suara dan notifikasi
             if (data.pengirim !== myName) {
                 document.getElementById('notifSound').play().catch(e => console.log("Audio diblokir"));
+                
+                // Tampilkan notifikasi
+                if (Notification.permission === "granted") {
+                    new Notification(`Pesan baru dari ${data.pengirim}`, {
+                        body: data.isi,
+                        icon: 'https://cdn-icons-png.flaticon.com/512/3670/3670051.png' // Ikon WhatsApp
+                    });
+                }
             }
         });
 
