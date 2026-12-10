@@ -55,8 +55,8 @@ def handle_message(data):
     print(f"Pesan diterima dari {data.get('pengirim')}: {data.get('isi')}")
     
     # Set zona waktu Jakarta
-        tz_jakarta = pytz.timezone('Asia/Jakarta')
-        waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
+    tz_jakarta = pytz.timezone('Asia/Jakarta')
+    waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
     
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
