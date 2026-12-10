@@ -257,24 +257,22 @@
             const pesan = input.value.trim();
             
             if (pesan !== "") {
-                // Kirim ke server
+                // Kirim data ke server
                 socket.send({ pengirim: myName, isi: pesan }); 
-                input.value = ''; // Kosongkan kolom
+                // Kosongkan kolom input
+                input.value = ''; 
                 socket.emit('stop_typing'); 
             }
         }
 
-        // Pasang event listener dengan pengaman (memastikan elemen ada)
+                // Pastikan tombol kirim terpasang
         window.addEventListener('load', () => {
             const btn = document.getElementById('btnKirim');
-            const inputPesan = document.getElementById('messageInput');
-            
             if (btn) {
                 btn.addEventListener('click', kirimPesan);
-            } else {
-                console.log("⚠️ Tombol Kirim tidak ditemukan!");
             }
             
+            const inputPesan = document.getElementById('messageInput');
             if (inputPesan) {
                 inputPesan.addEventListener('keypress', function (e) {
                     if (e.key === 'Enter') kirimPesan();
