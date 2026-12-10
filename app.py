@@ -46,21 +46,22 @@ def handle_connect():
 # --- FUNGSI TERIMA PESAN BARU ---
 @socketio.on('message')
 def handle_message(data):
-    # data berisi {'pengirim': 'Helan', 'isi': 'Halo'}
+    # data harusnya berisi {'pengirim': 'toni', 'isi': 'Tes paksa'}
+    print(f"Pesan diterima dari {data.get('pengirim')}: {data.get('isi')}")
+    
     waktu_sekarang = datetime.now().strftime("%H:%M")
     
-    # 1. Simpan ke Database
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute("INSERT INTO pesan (pengirim, isi, waktu) VALUES (?, ?, ?)", 
-              (data['pengirim'], data['isi'], waktu_sekarang))
+              (data.get('pengirim'), data.get('isi'), waktu_sekarang))
     conn.commit()
     conn.close()
 
-    # 2. Siarkan pesan ke semua orang
+    # Kirim balik ke semua orang (termasuk pengirim)
     emit('message', {
-        'pengirim': data['pengirim'],
-        'isi': data['isi'],
+        'pengirim': data.get('pengirim'),
+        'isi': data.get('isi'),
         'waktu': waktu_sekarang
     }, broadcast=True)
 
