@@ -116,7 +116,7 @@
        const socket = io({ 
     transports: ['polling'] 
         });
-
+        const themeBtn = document.getElementById('themeToggle');
         socket.on('connect', () => {
     console.log("✅ BERHASIL TERSAMBUNG KE SERVER RAILWAY!");
         });
