@@ -253,6 +253,19 @@
             if ("Notification" in window) {
                 Notification.requestPermission();
             }
+
+            // --- KUNCI RAHASIA AUDIO ---
+            // Putar suara kosong/volume 0 saat login agar browser mengizinkan suara nanti
+            const audio = document.getElementById('notifSound');
+            if (audio) {
+                audio.volume = 0; // Set volume 0 dulu
+                audio.play().then(() => {
+                    audio.pause();
+                    audio.currentTime = 0;
+                    audio.volume = 1; // Kembalikan volume ke normal
+                }).catch(e => console.log("Audio belum diizinkan:", e));
+            }
+            // ---------------------------
             
             document.getElementById('loginScreen').style.display = 'none';
             document.getElementById('chatContainer').style.display = 'flex';
