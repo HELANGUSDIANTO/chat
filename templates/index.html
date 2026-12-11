@@ -10,7 +10,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
     
-       <style>
+           <style>
         :root {
             --bg-body: linear-gradient(135deg, #1e130c, #9a8478);
             --bg-chat: #efeae2; 
@@ -62,37 +62,107 @@
             display: flex; 
             flex-direction: column; 
             overflow: hidden; 
-            position: relative; /* Penting agar overlay bisa menempel */
-            display: none; /* Disembunyikan dulu sebelum login */
+            position: relative; 
+            display: none; 
         }
 
-        /* --- OVERLAY GAMBAR DOODLE WA --- */
-                /* --- OVERLAY GAMBAR DOODLE WA --- */
+        /* --- OVERLAY GAMBAR WALLPAPER --- */
         .chat-container::before {
             content: "";
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
             background-image: url('/static/bg-wa.jpg'); 
             
-            /* --- UBAH BAGIAN INI --- */
-            background-repeat: no-repeat !important; /* Jangan diulang */
-            background-size: cover !important; /* Penuhi seluruh area tanpa gepeng */
-            background-position: center !important; /* Posisi di tengah */
-            /* ------------------------ */
+            /* KUNCI: Background fixed dan center agar tidak mendorong kotak */
+            background-size: cover !important; 
+            background-position: center !important;
+            background-repeat: no-repeat !important;
             
-            opacity: 0.50; 
+            opacity: 0.15; 
             pointer-events: none; 
             z-index: 0;
         }
 
-        /* DARK MODE OVERLAY */
+        /* --- ELEMEN DI ATAS GAMBAR (Z-INDEX 1) --- */
+        .header, .chat-box, .input-area {
+            position: relative;
+            z-index: 1;
+        }
+
+        .header { 
+            background: var(--bg-header); 
+            color: white; 
+            padding: 15px 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-weight: 600; 
+            font-size: 1.1rem; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
+        }
+        .header-title { flex: 1; text-align: center; margin-left: 25px; }
+        .btn-theme { background: rgba(255,255,255,0.2); border: none; color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; font-size: 1.2rem; }
+        
+        #typingIndicator { font-size: 12px; color: #888; padding: 5px 20px; height: 25px; font-style: italic; display: none; z-index: 1; position: relative; }
+        .chat-box { flex: 1; padding: 15px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+
+        .message-wrap { display: flex; flex-direction: column; max-width: 80%; animation: popIn 0.3s ease-out; }
+        .message-wrap.me { align-self: flex-end; align-items: flex-end; }
+        .message-wrap.you { align-self: flex-start; align-items: flex-start; }
+        .sender-name { font-size: 11px; color: #666; margin-bottom: 3px; margin-left: 5px;}
+        body.dark-mode .sender-name { color: #aebac1; }
+
+        .bubble { padding: 8px 12px; border-radius: 10px; font-size: 14px; color: var(--text-main); position: relative; box-shadow: 0 1px 2px rgba(0,0,0,0.15); word-wrap: break-word; }
+        .message-wrap.me .bubble { background: var(--bubble-me); border-radius: 10px 10px 0 10px; }
+        .message-wrap.you .bubble { background: var(--bubble-you); border-radius: 10px 10px 10px 0; }
+        .time-stamp { font-size: 10px; color: #888; margin-top: 4px; text-align: right; }
+
+        /* --- AREA INPUT --- */
+        .input-area { 
+            display: flex; 
+            padding: 15px; 
+            background: var(--bg-input); 
+            align-items: center; 
+        }
+        input[type="text"]#messageInput { 
+            flex: 1; 
+            padding: 12px 15px; 
+            border: none; 
+            border-radius: 25px; 
+            outline: none; 
+            font-size: 14px; 
+            background: var(--bg-chat); 
+            color: var(--text-input); 
+        }
+
+        button.btn-send { 
+            background: #128c7e; 
+            color: white; 
+            border: none; 
+            width: 45px; 
+            height: 45px; 
+            border-radius: 50%; 
+            margin-left: 10px; 
+            cursor: pointer; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            transition: 0.2s; 
+        }
+        button.btn-send svg { width: 20px; height: 20px; fill: white; margin-left: 3px; }
+        button.btn-send:hover { transform: scale(1.05); }
+
+        @keyframes popIn { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .chat-box::-webkit-scrollbar { width: 6px; }
+        .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
+
+        /* --- DARK MODE OVERLAY --- */
         body.dark-mode .chat-container { 
             background-color: #0b141a !important; 
         }
-        
         body.dark-mode .chat-container::before {
-            opacity: 0.50; 
-            filter: grayscale(100%) brightness(150%); /* Dihitam-putihkan agar nyatu */
+            opacity: 0.05; 
+            filter: invert(1) grayscale(100%) brightness(200%); 
         }
     </style>
 </head>
