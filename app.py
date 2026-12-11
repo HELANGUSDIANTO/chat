@@ -91,22 +91,22 @@ ADMIN_PIN = "123456" # GANTI PIN INI DENGAN PIN RAHASIAMU
 
 @app.route('/admin-chat', methods=['GET', 'POST'])
 def admin_chat():
-    # Cek PIN
     if request.method == 'POST' and 'login' in request.form:
         if request.form['pin'] == ADMIN_PIN:
             resp = make_response(render_template('admin_chat.html', login_sukses=True))
-            resp.set_cookie('admin_chat_login', 'true', max_age=3600) # Berlaku 1 jam
+            resp.set_cookie('admin_chat_login', 'true', max_age=3600)
             return resp
         else:
             return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
 
-    # Jika sudah login
     if request.cookies.get('admin_chat_login') == 'true':
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
+        # Pastikan query-nya mengambil semua data
         c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
         rows = c.fetchall()
         conn.close()
+        # Pastikan variabelnya 'data_chat'
         return render_template('admin_chat.html', login_sukses=True, data_chat=rows)
     
     return render_template('admin_chat.html', login_sukses=False)
