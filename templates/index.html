@@ -13,20 +13,29 @@
     <style>
         :root {
             --bg-body: linear-gradient(135deg, #1e130c, #9a8478);
-            --bg-chat: #efeae2; --bg-header: linear-gradient(135deg, #075e54, #128c7e);
-            --bg-input: #f0f0f0; --text-main: #303030; --bubble-me: #dcf8c6;
-            --bubble-you: #ffffff; --text-input: #333;
+            --bg-chat: #efeae2; 
+            --bg-header: linear-gradient(135deg, #075e54, #128c7e);
+            --bg-input: #f0f0f0; 
+            --text-main: #303030; 
+            --bubble-me: #dcf8c6;
+            --bubble-you: #ffffff; 
+            --text-input: #333;
         }
         body.dark-mode {
-            --bg-body: #0a0a0a; --bg-chat: #0b141a; --bg-header: #202c33;
-            --bg-input: #2a3942; --text-main: #e9edef; --bubble-me: #005c4b;
-            --bubble-you: #202c33; --text-input: #d1d7db;
+            --bg-body: #0a0a0a; 
+            --bg-chat: #0b141a; 
+            --bg-header: #202c33;
+            --bg-input: #2a3942; 
+            --text-main: #e9edef; 
+            --bubble-me: #005c4b;
+            --bubble-you: #202c33; 
+            --text-input: #d1d7db;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', sans-serif; transition: background 0.3s, color 0.3s; }
         body { background: var(--bg-body); display: flex; justify-content: center; align-items: center; height: 100vh; }
 
-        /* --- TAMPILAN LOGIN (MUNCUL DI AWAL) --- */
+        /* --- TAMPILAN LOGIN --- */
         #loginScreen {
             position: fixed; inset: 0; background: var(--bg-body);
             display: flex; flex-direction: column; justify-content: center; align-items: center;
@@ -43,9 +52,35 @@
         }
 
         /* --- TAMPILAN CHAT UTAMA --- */
-        .chat-container { width: 100%; max-width: 420px; height: 85vh; background-color: var(--bg-chat); border-radius: 15px; box-shadow: 0 15px 35px rgba(0,0,0,0.3); display: flex; flex-direction: column; overflow: hidden; background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); background-repeat: repeat; background-size: 300px; background-blend-mode: overlay; display: none; /* Disembunyikan dulu sebelum login */ }
+        .chat-container { 
+            width: 100%; 
+            max-width: 420px; 
+            height: 85vh; 
+            background-color: var(--bg-chat); 
+            border-radius: 15px; 
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3); 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); 
+            background-repeat: repeat; 
+            background-size: 300px; 
+            background-blend-mode: overlay; 
+            display: none; /* Disembunyikan dulu sebelum login */ 
+        }
 
-        .header { background: var(--bg-header); color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 1.1rem; box-shadow: 0 2px 5px rgba(0,0,0,0.2); z-index: 10; }
+        .header { 
+            background: var(--bg-header); 
+            color: white; 
+            padding: 15px 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-weight: 600; 
+            font-size: 1.1rem; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
+            z-index: 10; 
+        }
         .header-title { flex: 1; text-align: center; margin-left: 25px; }
         .btn-theme { background: rgba(255,255,255,0.2); border: none; color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; font-size: 1.2rem; }
         
@@ -61,7 +96,6 @@
         .bubble { padding: 8px 12px; border-radius: 10px; font-size: 14px; color: var(--text-main); position: relative; box-shadow: 0 1px 2px rgba(0,0,0,0.15); word-wrap: break-word; }
         .message-wrap.me .bubble { background: var(--bubble-me); border-radius: 10px 10px 0 10px; }
         .message-wrap.you .bubble { background: var(--bubble-you); border-radius: 10px 10px 10px 0; }
-
         .time-stamp { font-size: 10px; color: #888; margin-top: 4px; text-align: right; }
 
         .input-area { display: flex; padding: 15px; background: var(--bg-input); align-items: center; }
@@ -74,74 +108,16 @@
         @keyframes popIn { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
         .chat-box::-webkit-scrollbar { width: 6px; }
         .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
-                /* CSS UNTUK BACKGROUND WA */
-        .chat-container { 
-            width: 100%; 
-            max-width: 420px; 
-            height: 85vh; 
-            /* Warna dasar beige ala WA */
-            background-color: #efeae2; 
-            border-radius: 15px; 
-            box-shadow: 0 15px 35px rgba(0,0,0,0.3); 
-            display: flex; 
-            flex-direction: column; 
-            overflow: hidden; 
-            
-            /* Pola Background WA */
-            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
-            background-repeat: repeat;
-            background-size: 300px;
-            background-blend-mode: overlay; 
-        }
 
-        .header { 
-            background: #075e54; /* Hijau tua WA */
-            color: white; 
-            padding: 15px 20px; 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-            font-weight: 600; 
-            font-size: 1.1rem; 
-            box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
-            z-index: 10; 
-        }
-
-        .input-area { 
-            display: flex; 
-            padding: 15px; 
-            background: #f0f0f0; /* Abu-abu terang area input */
-            align-items: center; 
-        }
-
-        input[type="text"]#messageInput { 
-            flex: 1; 
-            padding: 12px 15px; 
-            border: none; 
-            border-radius: 25px; 
-            outline: none; 
-            font-size: 14px; 
-            background: #fff; 
-            color: #333; 
-        }
-                body.dark-mode .chat-container {
-            background-color: #0b141a; /* Hitam kebiruan ala WA Dark */
-        }
-        body.dark-mode .header {
-            background: #202c33;
-        }
-        body.dark-mode .input-area {
-            background: #2a3942;
-        }
-        body.dark-mode input[type="text"]#messageInput {
-            background: #2a3942;
-            color: #e9edef;
-        }
+        body.dark-mode .chat-container { background-color: #0b141a; }
+        body.dark-mode .header { background: #202c33; }
+        body.dark-mode .input-area { background: #2a3942; }
+        body.dark-mode input[type="text"]#messageInput { background: #2a3942; color: #e9edef; }
     </style>
 </head>
 <body>
 
-        <!-- LAYAR LOGIN (MUNCUL PERTAMA KALI) -->
+    <!-- LAYAR LOGIN -->
     <div id="loginScreen" style="display: flex; flex-direction: column; justify-content: center; align-items: center;">
         <h2>Area Rahasia ❤️</h2>
         <input type="text" id="loginName" placeholder="Siapa namamu?" maxlength="15" style="margin-bottom: 10px;">
@@ -150,21 +126,17 @@
         <p id="errorMsg" style="color: #ff4d4d; margin-top: 10px; display: none;">Password salah, sayang!</p>
     </div>
 
-    <!-- APLIKASI CHAT UTAMA -->
-        <div class="chat-container">
-        <!-- HEADER -->
+    <!-- APLIKASI CHAT -->
+    <div class="chat-container" id="chatContainer" style="display: none;">
         <div class="header">
             <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
             <div class="header-title">❤️ Fake WhatsApp ❤️</div>
             <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
         </div>
         
-        <div id="typingIndicator" style="font-size: 12px; color: #888; padding: 5px 20px; height: 25px; font-style: italic; display: none;">Seseorang sedang mengetik...</div>
-        
-        <!-- AREA CHAT -->
+        <div id="typingIndicator">Seseorang sedang mengetik...</div>
         <div class="chat-box" id="chatBox"></div>
         
-        <!-- AREA INPUT -->
         <div class="input-area">
             <input type="text" id="messageInput" placeholder="Ketik pesan sayang..." autocomplete="off">
             <button class="btn-send" id="btnKirim">
@@ -172,46 +144,42 @@
             </button>
         </div>
     </div>
+
     <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3"></audio>
 
     <script>
-      const socket = io({ transports: ['websocket'] }); 
-        
+        const socket = io({ transports: ['websocket'] }); 
         const themeBtn = document.getElementById('themeToggle');
+        const chatBox = document.getElementById('chatBox');
+        const typingIndicator = document.getElementById('typingIndicator');
+        
         socket.on('connect', () => {
-    console.log("✅ BERHASIL TERSAMBUNG KE SERVER RAILWAY!");
+            console.log("✅ BERHASIL TERSAMBUNG KE SERVER RAILWAY!");
         });
-
         socket.on('connect_error', (err) => {
-    console.error("❌ GAGAL TERSAMBUNG:", err.message);
+            console.error("❌ GAGAL TERSAMBUNG:", err.message);
         });
         
-        let myName = ""; // Variabel untuk menyimpan nama kita
+        let myName = ""; 
         let unreadCount = 0;
 
-                        // --- LOGIKA CEK LOGIN ---
+        // --- CEK LOGIN ---
         function cekLogin() {
             let savedName = localStorage.getItem('namaSaya');
-            
             if (savedName && savedName.trim() !== "") {
-                // Jika nama ada, langsung masuk
                 myName = savedName;
                 document.getElementById('loginScreen').style.display = 'none';
                 document.getElementById('chatContainer').style.display = 'flex';
-                
-                // (Opsional) Fokuskan kursor ke kolom chat
                 setTimeout(() => document.getElementById('messageInput').focus(), 500);
             } else {
-                // Jika tidak ada, tampilkan login
                 document.getElementById('loginScreen').style.display = 'flex';
                 document.getElementById('chatContainer').style.display = 'none';
             }
         }
         window.onload = cekLogin;
 
-                // --- LOGIKA LOGIN DENGAN PASSWORD ---
-        const PASSWORD_RAHASIA = "123"; // <--- GANTI PASSWORD DI SINI
-
+        // --- SIMPAN NAMA ---
+        const PASSWORD_RAHASIA = "123"; 
         function simpanNama() {
             let inputName = document.getElementById('loginName').value.trim();
             let inputPass = document.getElementById('loginPassword').value;
@@ -225,36 +193,26 @@
 
             errorMsg.style.display = 'none';
             myName = inputName;
-            localStorage.setItem('namaSaya', myName); // Simpan ke browser
-                        
-            // Minta izin notifikasi
+            localStorage.setItem('namaSaya', myName);
+            
             if ("Notification" in window) {
-                Notification.requestPermission().then(function (permission) {
-                    if (permission === "granted") {
-                        console.log("✅ Izin notifikasi diberikan!");
-                    }
-                });
+                Notification.requestPermission();
             }
             
-            // Sembunyikan login, munculkan chat
             document.getElementById('loginScreen').style.display = 'none';
             document.getElementById('chatContainer').style.display = 'flex';
         }
 
-                // --- FUNGSI LOGOUT ---
+        // --- LOGOUT ---
         function logout() {
             if (confirm("Apakah kamu yakin ingin keluar dari chat?")) {
-                // Hapus nama dari memori browser
                 localStorage.removeItem('namaSaya');
                 myName = "";
-                
-                // Reload halaman agar kembali ke layar login
                 location.reload();
             }
         }
-        
 
-        // --- LOGIKA DARK MODE ---
+        // --- DARK MODE ---
         if (localStorage.getItem('theme') === 'dark') {
             document.body.classList.add('dark-mode');
             themeBtn.innerText = '☀️';
@@ -268,11 +226,9 @@
             }
         }
 
-        // --- FUNGSI TAMPILKAN PESAN ---
+        // --- TAMPILKAN PESAN ---
         function tampilkanPesan(data) {
-            // Bandingkan nama pengirim dengan nama kita
             const isMe = (data.pengirim === myName);
-
             const wrap = document.createElement('div');
             wrap.className = `message-wrap ${isMe ? 'me' : 'you'}`;
 
@@ -297,6 +253,7 @@
             chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
         }
 
+        // --- HISTORY & PESAN MASUK ---
         socket.on('load_history', function(riwayat) {
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
@@ -304,20 +261,12 @@
 
         socket.on('message', function(data) {
             tampilkanPesan(data);
-            
-            // Jika pesan bukan dari kita
             if (data.pengirim !== myName) {
                 document.getElementById('notifSound').play().catch(e => console.log("Audio diblokir"));
-                
-                // 1. Tambah hitungan belum dibaca
                 unreadCount++;
-                
-                // 2. Pasang Badge (Angka Merah) di ikon PWA
                 if ('setAppBadge' in navigator) {
-                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error:", err));
+                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error"));
                 }
-
-                // 3. Tampilkan Notifikasi bawaan browser
                 if (Notification.permission === "granted") {
                     new Notification(`Pesan baru dari ${data.pengirim}`, {
                         body: data.isi,
@@ -327,7 +276,7 @@
             }
         });
 
-        // --- INDIKATOR TYPING ---
+        // --- TYPING INDICATOR ---
         let typingTimer;
         document.getElementById('messageInput').addEventListener('input', function() {
             socket.emit('typing', { nama: myName });
@@ -341,26 +290,20 @@
         });
         socket.on('stop_typing', function() { typingIndicator.style.display = 'none'; });
 
-               // --- FUNGSI KIRIM PESAN ---
+        // --- KIRIM PESAN ---
         function kirimPesan() {
             const input = document.getElementById('messageInput');
             const pesan = input.value.trim();
-            
             if (pesan !== "") {
-                // Kirim data ke server
                 socket.send({ pengirim: myName, isi: pesan }); 
-                // Kosongkan kolom input
                 input.value = ''; 
                 socket.emit('stop_typing'); 
             }
         }
 
-                // Pastikan tombol kirim terpasang
         window.addEventListener('load', () => {
             const btn = document.getElementById('btnKirim');
-            if (btn) {
-                btn.addEventListener('click', kirimPesan);
-            }
+            if (btn) btn.addEventListener('click', kirimPesan);
             
             const inputPesan = document.getElementById('messageInput');
             if (inputPesan) {
@@ -370,17 +313,14 @@
             }
         });
 
-                // Hapus badge saat jendela aplikasi difokuskan (dibuka)
         window.addEventListener('focus', () => {
             unreadCount = 0;
             if ('clearAppBadge' in navigator) {
                 navigator.clearAppBadge().catch(err => console.log(err));
             }
         });
-        
     </script>
     <script>
-        // Daftarkan Service Worker (syarat PWA)
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('/static/sw.js');
         }
