@@ -22,7 +22,8 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             pengirim TEXT,
             isi TEXT,
-            waktu TEXT
+            waktu TEXT,
+            status_baca INTEGER DEFAULT 0  -- 0: Terkirim, 1: Dibaca
         )
     ''')
     conn.commit()
@@ -40,40 +41,50 @@ def index():
 # --- FUNGSI AMBIL RIWAYAT CHAT ---
 @socketio.on('connect')
 def handle_connect():
-    # Saat user masuk, kirimkan semua riwayat chat dari database
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("SELECT pengirim, isi, waktu FROM pesan ORDER BY id ASC")
+    # Pastikan SELECT menyertakan status_baca
+    c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
     rows = c.fetchall()
     conn.close()
     
-    # Format datanya jadi list of dictionary
-    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2]} for r in rows]
+    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
     emit('load_history', riwayat)
 
-# --- FUNGSI TERIMA PESAN BARU ---
 @socketio.on('message')
 def handle_message(data):
-    # data harusnya berisi {'pengirim': 'toni', 'isi': 'Tes paksa'}
-    print(f"Pesan diterima dari {data.get('pengirim')}: {data.get('isi')}")
-    
-    # Set zona waktu Jakarta
     tz_jakarta = pytz.timezone('Asia/Jakarta')
     waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
     
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("INSERT INTO pesan (pengirim, isi, waktu) VALUES (?, ?, ?)", 
+    # Simpan dengan status_baca = 0
+    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca) VALUES (?, ?, ?, 0)", 
               (data.get('pengirim'), data.get('isi'), waktu_sekarang))
     conn.commit()
     conn.close()
 
-    # Kirim balik ke semua orang (termasuk pengirim)
+    # Kirim pesan beserta statusnya
     emit('message', {
         'pengirim': data.get('pengirim'),
         'isi': data.get('isi'),
-        'waktu': waktu_sekarang
+        'waktu': waktu_sekarang,
+        'status_baca': 0
     }, broadcast=True)
+@socketio.on('pesan_dibaca')
+def handle_pesan_dibaca(data):
+    # data berisi {'pembaca': 'pacar'}
+    pembaca = data.get('pembaca')
+    
+    # Update database: Tandai semua pesan yang BUKAN dari pembaca menjadi dibaca (1)
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ?", (pembaca,))
+    conn.commit()
+    conn.close()
+    
+    # Beri tahu semua orang agar ceklis di layar berubah jadi biru
+    emit('pesan_telah_dibaca', broadcast=True)
 
 # --- FUNGSI INDIKATOR MENGETIK ---
 @socketio.on('typing')
