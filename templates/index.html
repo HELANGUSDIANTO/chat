@@ -10,7 +10,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
     
-    <style>
+       <style>
         :root {
             --bg-body: linear-gradient(135deg, #1e130c, #9a8478);
             --bg-chat: #efeae2; 
@@ -62,11 +62,27 @@
             display: flex; 
             flex-direction: column; 
             overflow: hidden; 
-            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); 
-            background-repeat: repeat; 
-            background-size: 300px; 
-            background-blend-mode: overlay; 
-            display: none; /* Disembunyikan dulu sebelum login */ 
+            position: relative; /* Penting agar overlay bisa menempel */
+            display: none; /* Disembunyikan dulu sebelum login */
+        }
+
+        /* --- OVERLAY GAMBAR DOODLE WA --- */
+        .chat-container::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: url('/static/bg-wa.jpg'); 
+            background-repeat: repeat;
+            background-size: 350px; /* Ukuran pola */
+            opacity: 0.15; /* Efek samar (0.1 - 0.3) */
+            pointer-events: none; /* Agar tidak menghalangi klik */
+            z-index: 0;
+        }
+
+        /* Pastikan elemen chat berada di atas overlay gambar */
+        .header, #typingIndicator, .chat-box, .input-area {
+            position: relative;
+            z-index: 1;
         }
 
         .header { 
@@ -79,7 +95,6 @@
             font-weight: 600; 
             font-size: 1.1rem; 
             box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
-            z-index: 10; 
         }
         .header-title { flex: 1; text-align: center; margin-left: 25px; }
         .btn-theme { background: rgba(255,255,255,0.2); border: none; color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; font-size: 1.2rem; }
@@ -109,46 +124,14 @@
         .chat-box::-webkit-scrollbar { width: 6px; }
         .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
 
-        .chat-container { 
-            width: 100%; 
-            max-width: 420px; 
-            height: 85vh; 
-            background-color: #efeae2; /* Warna beige WA */
-            border-radius: 15px; 
-            box-shadow: 0 15px 35px rgba(0,0,0,0.3); 
-            display: flex; 
-            flex-direction: column; 
-            overflow: hidden; 
-            position: relative; /* Penting untuk overlay */
-            display: none; 
-        }
-
-        /* OVERLAY DOODLE WA */
-        .chat-container::before {
-            content: "";
-            position: absolute;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background-image: url('/static/bg-wa.jpg'); /* Panggil file lokal */
-            background-repeat: repeat;
-            background-size: 350px;
-            opacity: 0.15; /* Atur transparansi di sini (0.1 - 0.3) */
-            pointer-events: none; /* Agar tidak menghalangi klik */
-            z-index: 0;
-        }
-
-        /* Pastikan chat-box dan header di atas overlay */
-        .header, .chat-box, .input-area, #typingIndicator {
-            position: relative;
-            z-index: 1;
-        }
-
-        /* DARK MODE OVERLAY */
+        /* --- DARK MODE OVERLAY --- */
         body.dark-mode .chat-container { 
             background-color: #0b141a !important; 
         }
+        
         body.dark-mode .chat-container::before {
-            opacity: 0.05; /* Di dark mode, doodle lebih samar */
-            filter: invert(1); /* Membalik warna doodle agar cocok di gelap */
+            opacity: 0.05; /* Di dark mode dibuat lebih samar */
+            filter: invert(1) grayscale(100%) brightness(200%); /* Warna gambar dibalik & dihitam-putihkan agar nyatu */
         }
     </style>
 </head>
