@@ -74,6 +74,56 @@
         @keyframes popIn { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
         .chat-box::-webkit-scrollbar { width: 6px; }
         .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
+                /* CSS UNTUK BACKGROUND WA */
+        .chat-container { 
+            width: 100%; 
+            max-width: 420px; 
+            height: 85vh; 
+            /* Warna dasar beige ala WA */
+            background-color: #efeae2; 
+            border-radius: 15px; 
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3); 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+            
+            /* Pola Background WA */
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
+            background-repeat: repeat;
+            background-size: 300px;
+            background-blend-mode: overlay; 
+        }
+
+        .header { 
+            background: #075e54; /* Hijau tua WA */
+            color: white; 
+            padding: 15px 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-weight: 600; 
+            font-size: 1.1rem; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
+            z-index: 10; 
+        }
+
+        .input-area { 
+            display: flex; 
+            padding: 15px; 
+            background: #f0f0f0; /* Abu-abu terang area input */
+            align-items: center; 
+        }
+
+        input[type="text"]#messageInput { 
+            flex: 1; 
+            padding: 12px 15px; 
+            border: none; 
+            border-radius: 25px; 
+            outline: none; 
+            font-size: 14px; 
+            background: #fff; 
+            color: #333; 
+        }    
     </style>
 </head>
 <body>
@@ -88,28 +138,27 @@
     </div>
 
     <!-- APLIKASI CHAT UTAMA -->
-    <div class="chat-container" id="chatContainer">
+        <div class="chat-container">
+        <!-- HEADER -->
         <div class="header">
             <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
             <div class="header-title">❤️ Fake WhatsApp ❤️</div>
-            <div style="width: 35px;"></div>
-            <!-- TOMBOL LOGOUT BARU -->
-            <button class="btn-theme" onclick="logout()" title="Keluar dari Chat" style="font-size: 0.9rem;">🚪</button>
+            <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
         </div>
         
-        <div id="typingIndicator">Seseorang sedang mengetik...</div>
+        <div id="typingIndicator" style="font-size: 12px; color: #888; padding: 5px 20px; height: 25px; font-style: italic; display: none;">Seseorang sedang mengetik...</div>
         
+        <!-- AREA CHAT -->
         <div class="chat-box" id="chatBox"></div>
         
+        <!-- AREA INPUT -->
         <div class="input-area">
-            <!-- Kolom Nama Sudah Dihapus! -->
             <input type="text" id="messageInput" placeholder="Ketik pesan sayang..." autocomplete="off">
             <button class="btn-send" id="btnKirim">
                 <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
             </button>
         </div>
     </div>
-
     <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3"></audio>
 
     <script>
