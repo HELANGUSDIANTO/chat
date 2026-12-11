@@ -109,10 +109,14 @@
         .chat-box::-webkit-scrollbar { width: 6px; }
         .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
 
-        body.dark-mode .chat-container { background-color: #0b141a; }
-        body.dark-mode .header { background: #202c33; }
-        body.dark-mode .input-area { background: #2a3942; }
-        body.dark-mode input[type="text"]#messageInput { background: #2a3942; color: #e9edef; }
+        body.dark-mode .chat-container { 
+    background-color: #0b141a !important; 
+    /* Tambahkan gambar pola WA agar muncul di Dark Mode */
+    background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png') !important;
+    background-repeat: repeat !important;
+    background-size: 300px !important;
+    background-blend-mode: multiply !important; /* Mode 'multiply' agar polanya nyatu ke hitam */
+        }
     </style>
 </head>
 <body>
