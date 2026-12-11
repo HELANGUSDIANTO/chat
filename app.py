@@ -58,19 +58,23 @@ def handle_message(data):
     
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    # Simpan dengan status_baca = 0
     c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca) VALUES (?, ?, ?, 0)", 
               (data.get('pengirim'), data.get('isi'), waktu_sekarang))
     conn.commit()
     conn.close()
 
-    # Kirim pesan beserta statusnya
+    # 1. Kirim pesan ke semua orang
     emit('message', {
         'pengirim': data.get('pengirim'),
         'isi': data.get('isi'),
         'waktu': waktu_sekarang,
         'status_baca': 0
     }, broadcast=True)
+
+    # 2. KUNCI RAHASIANYA: Paksa semua ceklis jadi biru!
+    # Karena kalau pesan baru masuk, kita asumsikan lawan chat sedang membuka layar
+    # dan langsung membacanya.
+    emit('pesan_telah_dibaca', broadcast=True)
 @socketio.on('pesan_dibaca')
 def handle_pesan_dibaca(data):
     # data berisi {'pembaca': 'pacar'}
