@@ -327,10 +327,10 @@
         socket.on('load_history', function(riwayat) {
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
+            
+            // KUNCI: Kirim sinyal dibaca HANYA SETELAH riwayat tampil di layar
+            socket.emit('pesan_dibaca', { pembaca: myName });
         });
-
-                // Tandai pesan dibaca saat user buka chat / login
-        socket.emit('pesan_dibaca', { pembaca: myName });
 
         // Terima sinyal dari server kalau lawan chat sudah baca pesan kita
         socket.on('pesan_telah_dibaca', function() {
@@ -343,21 +343,14 @@
 
         socket.on('message', function(data) {
             tampilkanPesan(data);
+            
             if (data.pengirim !== myName) {
-                document.getElementById('notifSound').play().catch(e => console.log("Audio diblokir"));
-                unreadCount++;
-                if ('setAppBadge' in navigator) {
-                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error"));
-                }
-                if (Notification.permission === "granted") {
-                    new Notification(`Pesan baru dari ${data.pengirim}`, {
-                        body: data.isi,
-                        icon: 'https://cdn-icons-png.flaticon.com/512/3670/3670051.png'
-                    });
-                }
+                // ... (suara notifikasi, badge) ...
+                
+                // KUNCI: Karena layar sedang terbuka, anggap langsung dibaca
+                socket.emit('pesan_dibaca', { pembaca: myName });
             }
         });
-
         // --- TYPING INDICATOR ---
         let typingTimer;
         document.getElementById('messageInput').addEventListener('input', function() {
