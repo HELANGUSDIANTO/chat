@@ -164,6 +164,10 @@
             opacity: 0.70; 
             filter: invert(1) grayscale(100%) brightness(200%); 
         }
+                /* --- CEKLIS WHATSAPP --- */
+        .check-icon { font-size: 11px; color: #888; margin-left: 5px; font-weight: bold;}
+        .check-icon.read { color: #53bdeb; } /* Biru ala WA */
+    
     </style>
 </head>
 <body>
@@ -293,13 +297,28 @@
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
             bubble.textContent = data.isi;
-            wrap.appendChild(bubble);
-
+            
+            // --- BAGIAN JAM DAN CEKLIS ---
             const time = document.createElement('div');
             time.className = 'time-stamp';
             time.textContent = data.waktu;
-            bubble.appendChild(time);
 
+            if (isMe) {
+                const checkSpan = document.createElement('span');
+                checkSpan.className = 'check-icon';
+                
+                // Jika status_baca == 1, tampilkan ceklis 2 biru
+                if (data.status_baca === 1) {
+                    checkSpan.classList.add('read');
+                    checkSpan.textContent = '✓✓';
+                } else {
+                    checkSpan.textContent = '✓';
+                }
+                time.appendChild(checkSpan);
+            }
+
+            bubble.appendChild(time);
+            wrap.appendChild(bubble);
             chatBox.appendChild(wrap);
             chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
         }
@@ -308,6 +327,18 @@
         socket.on('load_history', function(riwayat) {
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
+        });
+
+                // Tandai pesan dibaca saat user buka chat / login
+        socket.emit('pesan_dibaca', { pembaca: myName });
+
+        // Terima sinyal dari server kalau lawan chat sudah baca pesan kita
+        socket.on('pesan_telah_dibaca', function() {
+            // Ubah semua ceklis 1 jadi ceklis 2 biru
+            document.querySelectorAll('.check-icon').forEach(el => {
+                el.classList.add('read');
+                el.textContent = '✓✓'; 
+            });
         });
 
         socket.on('message', function(data) {
