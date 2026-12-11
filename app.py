@@ -11,7 +11,7 @@ app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
 
 # Dapatkan folder tempat app.py berada
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, 'chat.db')
+DB_PATH = os.path.join(BASE_DIR, 'chat_v2.db')
 
 # Tambahkan baris ini agar database selalu dibuat saat server menyala
 def init_db():
