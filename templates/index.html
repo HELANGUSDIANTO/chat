@@ -357,10 +357,30 @@
         socket.on('message', function(data) {
             tampilkanPesan(data);
             
+            // Jika pesan bukan dari kita
             if (data.pengirim !== myName) {
-                // ... (suara notifikasi, badge) ...
                 
-                // KUNCI: Karena layar sedang terbuka, anggap langsung dibaca
+                // --- 1. MAINIKAN SUARA NOTIFIKASI ---
+                const audioNotif = document.getElementById('notifSound');
+                if (audioNotif) {
+                    audioNotif.play().catch(e => console.log("Audio diblokir browser"));
+                }
+
+                // --- 2. TAMBAH HITUNGAN BELUM DIBACA & BADGE ---
+                unreadCount++;
+                if ('setAppBadge' in navigator) {
+                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error:", err));
+                }
+
+                // --- 3. TAMPILKAN NOTIFIKASI BAWAAN BROWSER ---
+                if (Notification.permission === "granted") {
+                    new Notification(`Pesan baru dari ${data.pengirim}`, {
+                        body: data.isi,
+                        icon: 'https://cdn-icons-png.flaticon.com/512/3670/3670051.png'
+                    });
+                }
+                
+                // --- 4. KUNCI: Karena layar sedang terbuka, anggap langsung dibaca ---
                 socket.emit('pesan_dibaca', { pembaca: myName });
             }
         });
