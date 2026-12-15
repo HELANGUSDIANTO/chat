@@ -21,7 +21,7 @@ app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 
 
 def init_db():
-    conn = sqlite3.connect(chat_v3.db)
+    conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
     c = conn.cursor()
     c.execute('''
         CREATE TABLE IF NOT EXISTS pesan (
@@ -29,7 +29,7 @@ def init_db():
             pengirim TEXT,
             isi TEXT,
             waktu TEXT,
-            status_baca INTEGER DEFAULT 0
+            status_baca INTEGER DEFAULT 0,
             tipe TEXT DEFAULT 'teks'  -- 'teks' atau 'gambar'
         )
     ''')
@@ -61,7 +61,7 @@ def handle_connect():
 
 @socketio.on('minta_history')
 def handle_minta_history():
-    conn = sqlite3.connect(chat_v3.db)
+    conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
     c = conn.cursor()
     c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
     rows = c.fetchall()
@@ -78,7 +78,7 @@ def handle_user_online(data):
         online_users[request.sid] = nama
         print(f"🟢 {nama} ONLINE")
         
-        conn = sqlite3.connect(chat_v3.db)
+        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
         c = conn.cursor()
         # Ambil daftar pengirim yang pesannya akan diubah statusnya
         c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
@@ -151,7 +151,7 @@ def admin_chat():
             return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
 
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(chat_v3.db)
+        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
         c = conn.cursor()
         c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
         rows = c.fetchall()
@@ -163,7 +163,7 @@ def admin_chat():
 @app.route('/admin-hapus-chat/<int:id_chat>', methods=['POST'])
 def admin_hapus_chat(id_chat):
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(chat_v3.db)
+        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
         c = conn.cursor()
         c.execute("DELETE FROM pesan WHERE id = ?", (id_chat,))
         conn.commit()
@@ -174,7 +174,7 @@ def admin_hapus_chat(id_chat):
 @app.route('/admin-hapus-semua-chat', methods=['POST'])
 def admin_hapus_semua_chat():
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(chat_v3.db)
+        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
         c = conn.cursor()
         c.execute("DELETE FROM pesan")
         conn.commit()
