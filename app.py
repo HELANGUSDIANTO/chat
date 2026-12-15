@@ -56,15 +56,21 @@ def handle_user_online(data):
     if nama:
         online_users[request.sid] = nama
         print(f"🟢 {nama} ONLINE")
-
-        # Tandai pesan belum dibaca dari orang lain
+        
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
+        # Ambil daftar pengirim yang pesannya akan diubah statusnya
+        c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
+        pengirim_list = [row[0] for row in c.fetchall()]
+        
+        # Update status
         c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
         conn.commit()
         conn.close()
-
-        emit('pesan_telah_dibaca', broadcast=True)
+        
+        # Kirim sinyal hanya ke pengirim yang terkait
+        for pengirim in pengirim_list:
+            emit('pesan_telah_dibaca', {'untuk': pengirim}, broadcast=True)
 
 # --- DISCONNECT ---
 @socketio.on('disconnect')
