@@ -49,6 +49,17 @@ def handle_connect():
     riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
     emit('load_history', riwayat)
 
+@socketio.on('minta_history')
+def handle_minta_history():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
+    rows = c.fetchall()
+    conn.close()
+    
+    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
+    emit('load_history', riwayat)
+
 # --- USER ONLINE ---
 @socketio.on('user_online')
 def handle_user_online(data):
@@ -104,17 +115,6 @@ def handle_message(data):
         'waktu': waktu_sekarang,
         'status_baca': status_awal
     }, broadcast=True)
-
-@socketio.on('minta_history')
-def handle_minta_history():
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
-    rows = c.fetchall()
-    conn.close()
-    
-    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
-    emit('load_history', riwayat)
 
 # --- TYPING ---
 @socketio.on('typing')
