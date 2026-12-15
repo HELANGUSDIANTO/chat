@@ -236,6 +236,7 @@
 
             errorMsg.style.display = 'none';
             myName = inputName;
+            socket.emit('minta_history'); // Minta server kirim ulang history
             localStorage.setItem('namaSaya', myName);
             
             if ("Notification" in window) {
