@@ -7,6 +7,9 @@ import pytz
 from werkzeug.utils import secure_filename
 import uuid
 
+app = Flask(__name__)
+app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, 'chat_v3.db')
 
@@ -15,8 +18,7 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 
-app = Flask(__name__)
-app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
+
 
 def init_db():
     conn = sqlite3.connect(chat_v3.db)
