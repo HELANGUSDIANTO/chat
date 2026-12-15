@@ -4,15 +4,23 @@ import sqlite3
 import os
 from datetime import datetime
 import pytz
+from werkzeug.utils import secure_filename
+import uuid
+
+
+UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)  # Buat folder otomatis kalau belum ada
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, 'chat_v2.db')
+chat_v3.db = os.path.join(BASE_DIR, 'chat_v3.db')
 
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(chat_v3.db)
     c = conn.cursor()
     c.execute('''
         CREATE TABLE IF NOT EXISTS pesan (
@@ -21,6 +29,7 @@ def init_db():
             isi TEXT,
             waktu TEXT,
             status_baca INTEGER DEFAULT 0
+            tipe TEXT DEFAULT 'teks'  -- 'teks' atau 'gambar'
         )
     ''')
     conn.commit()
@@ -42,16 +51,16 @@ def index():
 def handle_connect():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
+    c.execute("SELECT pengirim, isi, waktu, status_baca, tipe FROM pesan ORDER BY id ASC")
     rows = c.fetchall()
     conn.close()
-
-    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
+    
+    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3], 'tipe': r[4]} for r in rows]
     emit('load_history', riwayat)
 
 @socketio.on('minta_history')
 def handle_minta_history():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(chat_v3.db)
     c = conn.cursor()
     c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
     rows = c.fetchall()
@@ -68,7 +77,7 @@ def handle_user_online(data):
         online_users[request.sid] = nama
         print(f"🟢 {nama} ONLINE")
         
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(chat_v3.db)
         c = conn.cursor()
         # Ambil daftar pengirim yang pesannya akan diubah statusnya
         c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
@@ -97,15 +106,16 @@ def handle_message(data):
     waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
     pengirim = data.get('pengirim')
     isi = data.get('isi')
-
+    tipe = data.get('tipe', 'teks')
+    
     daftar_online = list(online_users.values())
     penerima_online = any(nama != pengirim for nama in daftar_online)
     status_awal = 1 if penerima_online else 0
-
+    
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca) VALUES (?, ?, ?, ?)",
-              (pengirim, isi, waktu_sekarang, status_awal))
+    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca, tipe) VALUES (?, ?, ?, ?, ?)",
+              (pengirim, isi, waktu_sekarang, status_awal, tipe))
     conn.commit()
     conn.close()
 
@@ -113,7 +123,8 @@ def handle_message(data):
         'pengirim': pengirim,
         'isi': isi,
         'waktu': waktu_sekarang,
-        'status_baca': status_awal
+        'status_baca': status_awal,
+        'tipe': tipe
     }, broadcast=True)
 
 # --- TYPING ---
@@ -139,7 +150,7 @@ def admin_chat():
             return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
 
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(chat_v3.db)
         c = conn.cursor()
         c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
         rows = c.fetchall()
@@ -151,7 +162,7 @@ def admin_chat():
 @app.route('/admin-hapus-chat/<int:id_chat>', methods=['POST'])
 def admin_hapus_chat(id_chat):
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(chat_v3.db)
         c = conn.cursor()
         c.execute("DELETE FROM pesan WHERE id = ?", (id_chat,))
         conn.commit()
@@ -162,7 +173,7 @@ def admin_hapus_chat(id_chat):
 @app.route('/admin-hapus-semua-chat', methods=['POST'])
 def admin_hapus_semua_chat():
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(chat_v3.db)
         c = conn.cursor()
         c.execute("DELETE FROM pesan")
         conn.commit()
@@ -174,6 +185,28 @@ def admin_hapus_semua_chat():
 @app.route('/static/sw.js')
 def serve_sw():
     return send_from_directory('static', 'sw.js', mimetype='application/javascript')
+
+@app.route('/upload-image', methods=['POST'])
+def upload_image():
+    if 'file' not in request.files:
+        return jsonify({'status': 'error', 'message': 'Tidak ada file'}), 400
+    
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'status': 'error', 'message': 'Nama file kosong'}), 400
+    
+    # Validasi ekstensi
+    allowed = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+    ext = file.filename.rsplit('.', 1)[-1].lower()
+    if ext not in allowed:
+        return jsonify({'status': 'error', 'message': 'Format tidak didukung'}), 400
+    
+    # Nama file acak agar aman
+    filename = f"{uuid.uuid4().hex}.{ext}"
+    filepath = os.path.join(UPLOAD_FOLDER, filename)
+    file.save(filepath)
+    
+    return jsonify({'status': 'ok', 'filename': filename})
 
 if __name__ == '__main__':
     if os.environ.get('RAILWAY_ENVIRONMENT'):
