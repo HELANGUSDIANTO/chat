@@ -225,6 +225,10 @@
                 myName = savedName;
                 document.getElementById('loginScreen').style.display = 'none';
                 document.getElementById('chatContainer').style.display = 'flex';
+                
+                // KUNCI: kirim sinyal sudah di ruang chat
+                socket.emit('user_online', { nama: myName });
+                
                 setTimeout(() => document.getElementById('messageInput').focus(), 500);
             } else {
                 document.getElementById('loginScreen').style.display = 'flex';
@@ -266,7 +270,8 @@
                 }).catch(e => console.log("Audio belum diizinkan:", e));
             }
             // ---------------------------
-            
+
+            socket.emit('user_online', { nama: myName });
             document.getElementById('loginScreen').style.display = 'none';
             document.getElementById('chatContainer').style.display = 'flex';
         }
@@ -340,41 +345,58 @@
         socket.on('load_history', function(riwayat) {
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
-            
-            // KUNCI: Hanya kirim sinyal dibaca jika sudah login DAN ada pesan dari orang lain
-            if (myName && myName.trim() !== "") {
-                const adaPesanOrangLain = riwayat.some(pesan => pesan.pengirim !== myName && pesan.status_baca === 0);
-                if (adaPesanOrangLain) {
-                }
-            }
         });
 
         // Terima sinyal dari server kalau lawan chat sudah baca pesan kita
-        socket.on('pesan_telah_dibaca', function(data) {
-            // Ubah semua ceklis 1 milik kita yang belum dibaca menjadi ceklis 2
+        socket.on('pesan_telah_dibaca', function() {
+            // Ubah semua ceklis 1 milik kita menjadi ceklis 2
             document.querySelectorAll('.check-icon:not(.read)').forEach(el => {
                 el.classList.add('read');
                 el.textContent = '✓✓'; 
             });
         });
 
-        socket.on('message', function(data) {
-            tampilkanPesan(data);
-            
-            if (data.pengirim !== myName) {
-                // Mainkan suara, badge, notifikasi...
-                const audioNotif = document.getElementById('notifSound');
-                if (audioNotif) audioNotif.play().catch(e => console.log("Audio diblokir"));
-                
-                unreadCount++;
-                if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount);
-                
-                if (Notification.permission === "granted") {
-                    new Notification(`Pesan baru dari ${data.pengirim}`, { body: data.isi });
-                }
-                
+        function tampilkanPesan(data) {
+            const isMe = (data.pengirim === myName);
+            const wrap = document.createElement('div');
+            wrap.className = `message-wrap ${isMe ? 'me' : 'you'}`;
+
+            if (!isMe) {
+                const nameEl = document.createElement('div');
+                nameEl.className = 'sender-name';
+                nameEl.textContent = data.pengirim;
+                wrap.appendChild(nameEl);
             }
-        });
+
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            bubble.textContent = data.isi;
+            wrap.appendChild(bubble);
+
+            const time = document.createElement('div');
+            time.className = 'time-stamp';
+            time.textContent = data.waktu;
+
+            // --- BAGIAN CEKLIS ---
+            if (isMe) {
+                const checkSpan = document.createElement('span');
+                checkSpan.className = 'check-icon';
+                
+                if (data.status_baca === 1) {
+                    checkSpan.classList.add('read');
+                    checkSpan.textContent = '✓✓';
+                } else {
+                    checkSpan.textContent = '✓';
+                }
+                time.appendChild(checkSpan);
+            }
+            // ---------------------
+
+            bubble.appendChild(time);
+            wrap.appendChild(bubble);
+            chatBox.appendChild(wrap);
+            chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
+        }
         // --- TYPING INDICATOR ---
         let typingTimer;
         document.getElementById('messageInput').addEventListener('input', function() {
