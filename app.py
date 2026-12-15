@@ -151,7 +151,7 @@ def admin_chat():
             return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
 
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
+        conn = sqlite3.connect(DB_PATH)  # <-- PASTIKAN PAKAI DB_PATH, BUKAN 'chat.db' atau 'chat_v2.db'
         c = conn.cursor()
         c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
         rows = c.fetchall()
@@ -160,15 +160,27 @@ def admin_chat():
 
     return render_template('admin_chat.html', login_sukses=False)
 
+
 @app.route('/admin-hapus-chat/<int:id_chat>', methods=['POST'])
 def admin_hapus_chat(id_chat):
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
+        conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("DELETE FROM pesan WHERE id = ?", (id_chat,))
         conn.commit()
         conn.close()
         return jsonify({'status': 'ok', 'message': 'Pesan berhasil dihapus'})
+    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
+
+@app.route('/admin-hapus-semua-chat', methods=['POST'])
+def admin_hapus_semua_chat():
+    if request.cookies.get('admin_chat_login') == 'true':
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("DELETE FROM pesan")
+        conn.commit()
+        conn.close()
+        return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
     return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
 
 @app.route('/admin-hapus-semua-chat', methods=['POST'])
