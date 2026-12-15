@@ -6,11 +6,10 @@
     <title>CHAT</title>
     <link rel="manifest" href="/static/manifest.json">
     <meta name="theme-color" content="#075e54">
-
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
     
-           <style>
+    <style>
         :root {
             --bg-body: linear-gradient(135deg, #1e130c, #9a8478);
             --bg-chat: #efeae2; 
@@ -72,18 +71,14 @@
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
             background-image: url('/static/bg-wa.jpg'); 
-            
-            /* KUNCI: Background fixed dan center agar tidak mendorong kotak */
             background-size: cover !important; 
             background-position: center !important;
             background-repeat: no-repeat !important;
-            
             opacity: 0.70; 
             pointer-events: none; 
             z-index: 0;
         }
 
-        /* --- ELEMEN DI ATAS GAMBAR (Z-INDEX 1) --- */
         .header, .chat-box, .input-area {
             position: relative;
             z-index: 1;
@@ -117,38 +112,10 @@
         .message-wrap.you .bubble { background: var(--bubble-you); border-radius: 10px 10px 10px 0; }
         .time-stamp { font-size: 10px; color: #888; margin-top: 4px; text-align: right; }
 
-        /* --- AREA INPUT --- */
-        .input-area { 
-            display: flex; 
-            padding: 15px; 
-            background: var(--bg-input); 
-            align-items: center; 
-        }
-        input[type="text"]#messageInput { 
-            flex: 1; 
-            padding: 12px 15px; 
-            border: none; 
-            border-radius: 25px; 
-            outline: none; 
-            font-size: 14px; 
-            background: var(--bg-chat); 
-            color: var(--text-input); 
-        }
+        .input-area { display: flex; padding: 15px; background: var(--bg-input); align-items: center; }
+        input[type="text"]#messageInput { flex: 1; padding: 12px 15px; border: none; border-radius: 25px; outline: none; font-size: 14px; background: var(--bg-chat); color: var(--text-input); }
 
-        button.btn-send { 
-            background: #128c7e; 
-            color: white; 
-            border: none; 
-            width: 45px; 
-            height: 45px; 
-            border-radius: 50%; 
-            margin-left: 10px; 
-            cursor: pointer; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            transition: 0.2s; 
-        }
+        button.btn-send { background: #128c7e; color: white; border: none; width: 45px; height: 45px; border-radius: 50%; margin-left: 10px; cursor: pointer; display: flex; justify-content: center; align-items: center; transition: 0.2s; }
         button.btn-send svg { width: 20px; height: 20px; fill: white; margin-left: 3px; }
         button.btn-send:hover { transform: scale(1.05); }
 
@@ -156,18 +123,15 @@
         .chat-box::-webkit-scrollbar { width: 6px; }
         .chat-box::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
 
-        /* --- DARK MODE OVERLAY --- */
-        body.dark-mode .chat-container { 
-            background-color: #0b141a !important; 
-        }
+        body.dark-mode .chat-container { background-color: #0b141a !important; }
         body.dark-mode .chat-container::before {
             opacity: 0.70; 
             filter: invert(1) grayscale(100%) brightness(200%); 
         }
-                /* --- CEKLIS WHATSAPP --- */
+
+        /* --- CEKLIS WHATSAPP --- */
         .check-icon { font-size: 11px; color: #888; margin-left: 5px; font-weight: bold;}
-        .check-icon.read { color: #53bdeb; } /* Biru ala WA */
-    
+        .check-icon.read { color: #53bdeb; }
     </style>
 </head>
 <body>
@@ -226,7 +190,6 @@
                 document.getElementById('loginScreen').style.display = 'none';
                 document.getElementById('chatContainer').style.display = 'flex';
                 
-                // KUNCI: kirim sinyal sudah di ruang chat
                 socket.emit('user_online', { nama: myName });
                 
                 setTimeout(() => document.getElementById('messageInput').focus(), 500);
@@ -258,18 +221,15 @@
                 Notification.requestPermission();
             }
 
-            // --- KUNCI RAHASIA AUDIO ---
-            // Putar suara kosong/volume 0 saat login agar browser mengizinkan suara nanti
             const audio = document.getElementById('notifSound');
             if (audio) {
-                audio.volume = 0; // Set volume 0 dulu
+                audio.volume = 0; 
                 audio.play().then(() => {
                     audio.pause();
                     audio.currentTime = 0;
-                    audio.volume = 1; // Kembalikan volume ke normal
+                    audio.volume = 1; 
                 }).catch(e => console.log("Audio belum diizinkan:", e));
             }
-            // ---------------------------
 
             socket.emit('user_online', { nama: myName });
             document.getElementById('loginScreen').style.display = 'none';
@@ -316,7 +276,6 @@
             bubble.className = 'bubble';
             bubble.textContent = data.isi;
             
-            // --- BAGIAN JAM DAN CEKLIS ---
             const time = document.createElement('div');
             time.className = 'time-stamp';
             time.textContent = data.waktu;
@@ -325,7 +284,6 @@
                 const checkSpan = document.createElement('span');
                 checkSpan.className = 'check-icon';
                 
-                // Jika status_baca == 1, tampilkan ceklis 2 biru
                 if (data.status_baca === 1) {
                     checkSpan.classList.add('read');
                     checkSpan.textContent = '✓✓';
@@ -341,63 +299,38 @@
             chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
         }
 
-        // --- HISTORY & PESAN MASUK ---
+        // --- HISTORY ---
         socket.on('load_history', function(riwayat) {
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
         });
 
-        // Terima sinyal dari server kalau lawan chat sudah baca pesan kita
+        // --- TERIMA PESAN BARU ---
+        socket.on('message', function(data) {
+            tampilkanPesan(data);
+            
+            if (data.pengirim !== myName) {
+                const audioNotif = document.getElementById('notifSound');
+                if (audioNotif) audioNotif.play().catch(e => console.log("Audio diblokir"));
+                
+                unreadCount++;
+                if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount);
+                
+                if (Notification.permission === "granted") {
+                    new Notification(`Pesan baru dari ${data.pengirim}`, { body: data.isi });
+                }
+            }
+        });
+
+        // --- CEKLIS BERUBAH JADI 2 (DARI SERVER) ---
         socket.on('pesan_telah_dibaca', function() {
-            // Ubah semua ceklis 1 milik kita menjadi ceklis 2
             document.querySelectorAll('.check-icon:not(.read)').forEach(el => {
                 el.classList.add('read');
                 el.textContent = '✓✓'; 
             });
         });
 
-        function tampilkanPesan(data) {
-            const isMe = (data.pengirim === myName);
-            const wrap = document.createElement('div');
-            wrap.className = `message-wrap ${isMe ? 'me' : 'you'}`;
-
-            if (!isMe) {
-                const nameEl = document.createElement('div');
-                nameEl.className = 'sender-name';
-                nameEl.textContent = data.pengirim;
-                wrap.appendChild(nameEl);
-            }
-
-            const bubble = document.createElement('div');
-            bubble.className = 'bubble';
-            bubble.textContent = data.isi;
-            wrap.appendChild(bubble);
-
-            const time = document.createElement('div');
-            time.className = 'time-stamp';
-            time.textContent = data.waktu;
-
-            // --- BAGIAN CEKLIS ---
-            if (isMe) {
-                const checkSpan = document.createElement('span');
-                checkSpan.className = 'check-icon';
-                
-                if (data.status_baca === 1) {
-                    checkSpan.classList.add('read');
-                    checkSpan.textContent = '✓✓';
-                } else {
-                    checkSpan.textContent = '✓';
-                }
-                time.appendChild(checkSpan);
-            }
-            // ---------------------
-
-            bubble.appendChild(time);
-            wrap.appendChild(bubble);
-            chatBox.appendChild(wrap);
-            chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
-        }
-        // --- TYPING INDICATOR ---
+        // --- TYPING ---
         let typingTimer;
         document.getElementById('messageInput').addEventListener('input', function() {
             socket.emit('typing', { nama: myName });
