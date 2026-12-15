@@ -55,21 +55,34 @@ def handle_connect():
 def handle_message(data):
     tz_jakarta = pytz.timezone('Asia/Jakarta')
     waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
+    pengirim = data.get('pengirim')
     
+    # 1. Simpan pesan dengan status 0
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca) VALUES (?, ?, ?, 0)", 
-              (data.get('pengirim'), data.get('isi'), waktu_sekarang))
+              (pengirim, data.get('isi'), waktu_sekarang))
     conn.commit()
     conn.close()
 
-    # 1. Kirim pesan ke semua orang
+    # 2. Kirim pesan ke semua orang
     emit('message', {
-        'pengirim': data.get('pengirim'),
+        'pengirim': pengirim,
         'isi': data.get('isi'),
         'waktu': waktu_sekarang,
         'status_baca': 0
     }, broadcast=True)
+
+    # 3. KUNCI: Langsung tandai pesan sebagai dibaca oleh penerima (karena online)
+    #    Dan kirim sinyal ke pengirim bahwa pesannya sudah dibaca
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ?", (pengirim,))
+    conn.commit()
+    conn.close()
+    
+    # Kirim sinyal ke semua orang (termasuk pengirim) untuk update ceklis
+    emit('pesan_telah_dibaca', {'pembaca': pengirim}, broadcast=True)
 
 @socketio.on('pesan_dibaca')
 def handle_pesan_dibaca(data):
