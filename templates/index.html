@@ -345,7 +345,6 @@
             if (myName && myName.trim() !== "") {
                 const adaPesanOrangLain = riwayat.some(pesan => pesan.pengirim !== myName && pesan.status_baca === 0);
                 if (adaPesanOrangLain) {
-                    socket.emit('pesan_dibaca', { pembaca: myName });
                 }
             }
         });
@@ -374,12 +373,6 @@
                     new Notification(`Pesan baru dari ${data.pengirim}`, { body: data.isi });
                 }
                 
-                // KUNCI: Kirim sinyal dibaca SETELAH pesan di-render (setTimeout 100ms)
-                setTimeout(() => {
-                    if (myName && myName.trim() !== "") {
-                        socket.emit('pesan_dibaca', { pembaca: myName });
-                    }
-                }, 100);
             }
         });
         // --- TYPING INDICATOR ---
