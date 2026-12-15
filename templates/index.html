@@ -323,11 +323,14 @@
         });
 
         // --- CEKLIS BERUBAH JADI 2 (DARI SERVER) ---
-        socket.on('pesan_telah_dibaca', function() {
-            document.querySelectorAll('.check-icon:not(.read)').forEach(el => {
-                el.classList.add('read');
-                el.textContent = '✓✓'; 
-            });
+        socket.on('pesan_telah_dibaca', function(data) {
+            // Hanya ubah ceklis jika sinyal ini ditujukan untuk kita (myName)
+            if (data.untuk === myName) {
+                document.querySelectorAll('.check-icon:not(.read)').forEach(el => {
+                    el.classList.add('read');
+                    el.textContent = '✓✓'; 
+                });
+            }
         });
 
         // --- TYPING ---
