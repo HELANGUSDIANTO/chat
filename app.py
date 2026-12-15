@@ -8,11 +8,10 @@ from werkzeug.utils import secure_filename
 import uuid
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-chat_v3.db = os.path.join(BASE_DIR, 'chat_v3.db')
-
+DB_PATH = os.path.join(BASE_DIR, 'chat_v3.db')
 
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)  # Buat folder otomatis kalau belum ada
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 
