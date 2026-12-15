@@ -74,12 +74,17 @@ def handle_message(data):
 @socketio.on('pesan_dibaca')
 def handle_pesan_dibaca(data):
     pembaca = data.get('pembaca')
+    
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
+    # Hanya update pesan yang BUKAN dari si pembaca
     c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ?", (pembaca,))
     conn.commit()
     conn.close()
-    emit('pesan_telah_dibaca', broadcast=True)
+    
+    # Kirim sinyal ke semua orang, bahwa status baca berubah
+    emit('pesan_telah_dibaca', {'pembaca': pembaca}, broadcast=True)
+
 
 # --- FUNGSI INDIKATOR MENGETIK ---
 @socketio.on('typing')
