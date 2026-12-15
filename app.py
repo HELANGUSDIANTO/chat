@@ -34,6 +34,8 @@ init_db()
 
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
 
+online_users = {}  
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -51,26 +53,54 @@ def handle_connect():
     riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
     emit('load_history', riwayat)
 
+@socketio.on('user_online')
+def handle_user_online(data):
+    nama = data.get('nama')
+    if nama:
+        online_users[request.sid] = nama
+        print(f"🟢 {nama} ONLINE")
+        
+        # Update semua pesan belum dibaca dari orang lain menjadi dibaca
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
+        conn.commit()
+        conn.close()
+        
+        # Beri tahu semua orang agar ceklis berubah real-time
+        emit('pesan_telah_dibaca', broadcast=True)
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    nama = online_users.pop(request.sid, None)
+    if nama:
+        print(f"🔴 {nama} OFFLINE")
+
 @socketio.on('message')
 def handle_message(data):
     tz_jakarta = pytz.timezone('Asia/Jakarta')
     waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
     pengirim = data.get('pengirim')
+    isi = data.get('isi')
     
-    # 1. Simpan pesan dengan status 0
+    # Cek apakah ada user lain yang sedang di ruang chat
+    daftar_online = list(online_users.values())
+    penerima_online = any(nama != pengirim for nama in daftar_online)
+    
+    status_awal = 1 if penerima_online else 0
+    
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca) VALUES (?, ?, ?, 0)", 
-              (pengirim, data.get('isi'), waktu_sekarang))
+    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca) VALUES (?, ?, ?, ?)", 
+              (pengirim, isi, waktu_sekarang, status_awal))
     conn.commit()
     conn.close()
 
-    # 2. Kirim pesan ke semua orang
     emit('message', {
         'pengirim': pengirim,
-        'isi': data.get('isi'),
+        'isi': isi,
         'waktu': waktu_sekarang,
-        'status_baca': 0
+        'status_baca': status_awal
     }, broadcast=True)
 
     # 3. KUNCI: Langsung tandai pesan sebagai dibaca oleh penerima (karena online)
