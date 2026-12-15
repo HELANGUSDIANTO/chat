@@ -341,17 +341,19 @@
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
             
-            // HANYA kirim sinyal dibaca jika ada pesan dari orang lain
-            const adaPesanOrangLain = riwayat.some(pesan => pesan.pengirim !== myName);
-            if (adaPesanOrangLain) {
-                socket.emit('pesan_dibaca', { pembaca: myName });
+            // KUNCI: Hanya kirim sinyal dibaca jika sudah login DAN ada pesan dari orang lain
+            if (myName && myName.trim() !== "") {
+                const adaPesanOrangLain = riwayat.some(pesan => pesan.pengirim !== myName && pesan.status_baca === 0);
+                if (adaPesanOrangLain) {
+                    socket.emit('pesan_dibaca', { pembaca: myName });
+                }
             }
         });
 
         // Terima sinyal dari server kalau lawan chat sudah baca pesan kita
-        socket.on('pesan_telah_dibaca', function() {
-            // Ubah semua ceklis 1 jadi ceklis 2 biru
-            document.querySelectorAll('.check-icon').forEach(el => {
+        socket.on('pesan_telah_dibaca', function(data) {
+            // Ubah semua ceklis 1 milik kita yang belum dibaca menjadi ceklis 2
+            document.querySelectorAll('.check-icon:not(.read)').forEach(el => {
                 el.classList.add('read');
                 el.textContent = '✓✓'; 
             });
@@ -360,31 +362,24 @@
         socket.on('message', function(data) {
             tampilkanPesan(data);
             
-            // Jika pesan bukan dari kita
             if (data.pengirim !== myName) {
-                
-                // --- 1. MAINIKAN SUARA NOTIFIKASI ---
+                // Mainkan suara, badge, notifikasi...
                 const audioNotif = document.getElementById('notifSound');
-                if (audioNotif) {
-                    audioNotif.play().catch(e => console.log("Audio diblokir browser"));
-                }
-
-                // --- 2. TAMBAH HITUNGAN BELUM DIBACA & BADGE ---
+                if (audioNotif) audioNotif.play().catch(e => console.log("Audio diblokir"));
+                
                 unreadCount++;
-                if ('setAppBadge' in navigator) {
-                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error:", err));
-                }
-
-                // --- 3. TAMPILKAN NOTIFIKASI BAWAAN BROWSER ---
+                if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount);
+                
                 if (Notification.permission === "granted") {
-                    new Notification(`Pesan baru dari ${data.pengirim}`, {
-                        body: data.isi,
-                        icon: 'https://cdn-icons-png.flaticon.com/512/3670/3670051.png'
-                    });
+                    new Notification(`Pesan baru dari ${data.pengirim}`, { body: data.isi });
                 }
                 
-                // --- 4. KUNCI: Karena layar sedang terbuka, anggap langsung dibaca ---
-                socket.emit('pesan_dibaca', { pembaca: myName });
+                // KUNCI: Kirim sinyal dibaca SETELAH pesan di-render (setTimeout 100ms)
+                setTimeout(() => {
+                    if (myName && myName.trim() !== "") {
+                        socket.emit('pesan_dibaca', { pembaca: myName });
+                    }
+                }, 100);
             }
         });
         // --- TYPING INDICATOR ---
