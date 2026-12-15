@@ -172,27 +172,6 @@ def admin_hapus_chat(id_chat):
         return jsonify({'status': 'ok', 'message': 'Pesan berhasil dihapus'})
     return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
 
-@app.route('/admin-hapus-semua-chat', methods=['POST'])
-def admin_hapus_semua_chat():
-    if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("DELETE FROM pesan")
-        conn.commit()
-        conn.close()
-        return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
-    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
-
-@app.route('/admin-hapus-semua-chat', methods=['POST'])
-def admin_hapus_semua_chat():
-    if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
-        c = conn.cursor()
-        c.execute("DELETE FROM pesan")
-        conn.commit()
-        conn.close()
-        return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
-    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
 
 # --- SERVICE WORKER ---
 @app.route('/static/sw.js')
