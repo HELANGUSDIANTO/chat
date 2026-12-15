@@ -341,8 +341,11 @@
             chatBox.innerHTML = ''; 
             riwayat.forEach(pesan => tampilkanPesan(pesan));
             
-            // KUNCI: Kirim sinyal dibaca HANYA SETELAH riwayat tampil di layar
-            socket.emit('pesan_dibaca', { pembaca: myName });
+            // HANYA kirim sinyal dibaca jika ada pesan dari orang lain
+            const adaPesanOrangLain = riwayat.some(pesan => pesan.pengirim !== myName);
+            if (adaPesanOrangLain) {
+                socket.emit('pesan_dibaca', { pembaca: myName });
+            }
         });
 
         // Terima sinyal dari server kalau lawan chat sudah baca pesan kita
