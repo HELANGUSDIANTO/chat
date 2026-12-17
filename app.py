@@ -109,6 +109,18 @@ def handle_minta_status():
     for sid, nm in online_users.items():
         emit('update_status', {'nama': nm, 'status': 'online'}, broadcast=True)
 
+ADMIN_NAMES = {'toni'}  # Hanya toni yang boleh lihat last seen
+
+@socketio.on('user_online')
+def handle_user_online(data):
+    nama = data.get('nama')
+    if nama:
+        # ...
+        # Kirim last_seen hanya ke user yang berhak
+        for sid, nm in online_users.items():
+            if nm in ADMIN_NAMES:
+                emit('update_last_seen', last_seen, to=sid)
+
 # --- PESAN MASUK ---
 @socketio.on('message')
 def handle_message(data):
