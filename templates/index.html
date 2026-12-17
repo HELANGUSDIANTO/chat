@@ -605,12 +605,18 @@
         // --- STATUS ONLINE / LAST SEEN ---
         socket.on('update_status', function(data) {
             if (data.nama === myName) return;
+        
             if (data.status === 'online') {
                 onlineUsersJs[data.nama] = true;
                 lastSeenEl.textContent = 'Online 🟢';
             } else {
                 delete onlineUsersJs[data.nama];
-                lastSeenEl.textContent = `Terakhir dilihat ${data.last_seen}`;
+                // Jika data.last_seen ada (berarti user berhak), tampilkan
+                if (data.last_seen) {
+                    lastSeenEl.textContent = `Terakhir dilihat ${data.last_seen}`;
+                } else {
+                    lastSeenEl.textContent = 'Offline';
+                }
             }
         });
 
