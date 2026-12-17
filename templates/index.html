@@ -174,11 +174,12 @@
             flex-direction: column;
             gap: 12px;
         }
-        .message-wrap {
+            .message-wrap {
             display: flex;
             flex-direction: column;
             max-width: 80%;
             animation: popIn 0.3s ease-out;
+            overflow: hidden;
         }
         .message-wrap.me { align-self: flex-end; align-items: flex-end; }
         .message-wrap.you { align-self: flex-start; align-items: flex-start; }
@@ -190,7 +191,7 @@
         }
         body.dark-mode .sender-name { color: #aebac1; }
 
-        .bubble {
+            .bubble {
             padding: 8px 12px;
             border-radius: 10px;
             font-size: 14px;
@@ -198,7 +199,11 @@
             position: relative;
             box-shadow: 0 1px 2px rgba(0,0,0,0.15);
             word-wrap: break-word;
+            overflow-wrap: break-word;
+            word-break: break-word;
+            max-width: 100%;
         }
+        
         .message-wrap.me .bubble {
             background: var(--bubble-me);
             border-radius: 10px 10px 0 10px;
@@ -217,10 +222,12 @@
         /* --- INPUT AREA --- */
         .input-area {
             display: flex;
-            padding: 15px;
+            padding: 10px;
             background: var(--bg-input);
             align-items: center;
-        }
+            gap: 6px;
+            width: 100%;
+            box-sizing: border-box;
         input[type="text"]#messageInput {
             flex: 1;
             padding: 12px 15px;
@@ -232,13 +239,13 @@
             color: var(--text-input);
         }
         button.btn-send {
+            flex-shrink: 0;
             background: #128c7e;
             color: white;
             border: none;
             width: 45px;
             height: 45px;
             border-radius: 50%;
-            margin-left: 10px;
             cursor: pointer;
             display: flex;
             justify-content: center;
@@ -249,16 +256,16 @@
         button.btn-send:hover { transform: scale(1.05); }
 
         .btn-attach {
+            flex-shrink: 0;
             background: transparent;
             border: none;
             color: #128c7e;
-            width: 40px;
-            height: 40px;
+            width: 36px;
+            height: 36px;
             cursor: pointer;
             display: flex;
             justify-content: center;
             align-items: center;
-            margin-right: 5px;
         }
         .btn-attach:hover { transform: scale(1.1); }
 
@@ -308,6 +315,20 @@
             background: rgba(0,0,0,0.2);
             border-radius: 10px;
         }
+
+        @media (max-width: 400px) {
+            .chat-container {
+                max-width: 100%;
+                height: 100vh;
+                border-radius: 0;
+            }
+            .header { padding: 10px 15px; font-size: 1rem; }
+            .chat-box { padding: 10px 12px; }
+            .input-area { padding: 8px; }
+            button.btn-send { width: 40px; height: 40px; }
+            .btn-attach { width: 32px; height: 32px; }
+        }
+            
     </style>
 </head>
 <body>
