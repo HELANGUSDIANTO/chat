@@ -195,10 +195,13 @@
     <!-- APLIKASI CHAT -->
     <div class="chat-container" id="chatContainer" style="display: none;">
         <div class="header">
-            <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
-            <div class="header-title">❤️ Fake WhatsApp ❤️</div>
-            <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
-        </div>
+    <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
+    <div style="text-align: center; flex: 1;">
+        <div class="header-title">❤️ Fake WhatsApp ❤️</div>
+        <div id="lastSeenStatus" style="font-size: 11px; font-weight: normal; opacity: 0.9;">Memuat...</div>
+    </div>
+    <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
+</div>
         
         <div id="typingIndicator">Seseorang sedang mengetik...</div>
         <div class="chat-box" id="chatBox"></div>
@@ -242,6 +245,7 @@
                 document.getElementById('chatContainer').style.display = 'flex';
                 
                 socket.emit('user_online', { nama: myName });
+                socket.emit('minta_status');
                 
                 setTimeout(() => document.getElementById('messageInput').focus(), 500);
             } else {
@@ -284,6 +288,7 @@
             }
 
             socket.emit('user_online', { nama: myName });
+            socket.emit('minta_status');
             document.getElementById('loginScreen').style.display = 'none';
             document.getElementById('chatContainer').style.display = 'flex';
         }
@@ -472,7 +477,33 @@
             
             this.value = ''; // Reset input file
         });
+
+            let onlineUsersJs = {};
         
+        socket.on('update_status', function(data) {
+            if (data.nama === myName) return; // Jangan tampilkan status diri sendiri
+            
+            const statusEl = document.getElementById('lastSeenStatus');
+            if (data.status === 'online') {
+                onlineUsersJs[data.nama] = true;
+                statusEl.textContent = 'Online 🟢';
+            } else {
+                delete onlineUsersJs[data.nama];
+                statusEl.textContent = `Terakhir dilihat ${data.last_seen}`;
+            }
+        });
+        
+        socket.on('update_last_seen', function(data) {
+            if (Object.keys(onlineUsersJs).length === 0) {
+                for (const nama in data) {
+                    if (nama !== myName) {
+                        const statusEl = document.getElementById('lastSeenStatus');
+                        statusEl.textContent = `Terakhir dilihat ${data[nama]}`;
+                    }
+                }
+            }
+        });
+  
     </script>
     <script>
         if ('serviceWorker' in navigator) {
