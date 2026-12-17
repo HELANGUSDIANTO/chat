@@ -191,34 +191,6 @@
         }
         body.dark-mode .sender-name { color: #aebac1; }
 
-            .bubble {
-            padding: 8px 12px;
-            border-radius: 10px;
-            font-size: 14px;
-            color: var(--text-main);
-            position: relative;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.15);
-            word-wrap: break-word;
-            overflow-wrap: break-word;
-            word-break: break-word;
-            max-width: 100%;
-        }
-        
-        .message-wrap.me .bubble {
-            background: var(--bubble-me);
-            border-radius: 10px 10px 0 10px;
-        }
-        .message-wrap.you .bubble {
-            background: var(--bubble-you);
-            border-radius: 10px 10px 10px 0;
-        }
-        .time-stamp {
-            font-size: 10px;
-            color: #888;
-            margin-top: 4px;
-            text-align: right;
-        }
-
                 /* --- INPUT AREA --- */
         .input-area {
             display: flex;
@@ -280,7 +252,7 @@
             flex-direction: column;
             max-width: 80%;
             animation: popIn 0.3s ease-out;
-            overflow: hidden;
+            overflow: visible;
         }
         .bubble {
             padding: 10px 14px;
@@ -295,27 +267,21 @@
             max-width: 100%;
             min-height: 20px;
             line-height: 1.4;
+            display: block; /* pastikan bubble punya tinggi */
         }
-        .bubble img.chat-image {
-            max-width: 100%;
-            border-radius: 8px;
-            cursor: pointer;
-            display: block;
+        .message-wrap.me .bubble {
+            background: var(--bubble-me);
+            border-radius: 10px 10px 0 10px;
         }
-        .bubble.image-only {
-            padding: 4px;
-            background: transparent;
-            box-shadow: none;
+        .message-wrap.you .bubble {
+            background: var(--bubble-you);
+            border-radius: 10px 10px 10px 0;
         }
-        .bubble.image-only .time-stamp {
-            background: rgba(0,0,0,0.5);
-            color: #fff;
-            padding: 2px 5px;
-            border-radius: 4px;
-            position: absolute;
-            bottom: 4px;
-            right: 4px;
-            z-index: 2;
+        .time-stamp {
+            font-size: 10px;
+            color: #888;
+            margin-top: 4px;
+            text-align: right;
         }
 
         /* --- MEDIA QUERY HP --- */
