@@ -185,11 +185,16 @@
         .message-wrap.you { align-self: flex-start; align-items: flex-start; }
         .sender-name {
             font-size: 11px;
-            color: #666;
+            color: #000000;
+            font-weight: 600;
             margin-bottom: 3px;
             margin-left: 5px;
+            text-shadow: 0 1px 2px rgba(255,255,255,0.6);
         }
-        body.dark-mode .sender-name { color: #aebac1; }
+        body.dark-mode .sender-name { 
+            color: #e9edef; /* Terang di Dark Mode */
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8); /* Bayangan gelap agar kontras */
+        }
 
                 /* --- INPUT AREA --- */
         .input-area {
@@ -356,7 +361,7 @@
 
     <!-- LAYAR LOGIN -->
     <div id="loginScreen" style="display: flex; flex-direction: column; justify-content: center; align-items: center;">
-        <h2>Area Rahasia ❤️</h2>
+        <h2>Area Rahasia </h2>
         <input type="text" id="loginName" placeholder="Siapa namamu?" maxlength="15" style="margin-bottom: 10px;">
         <input type="password" id="loginPassword" placeholder="Password Rahasia" style="margin-bottom: 15px;">
         <button onclick="simpanNama()">Masuk</button>
@@ -368,7 +373,7 @@
         <div class="header">
             <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
             <div style="text-align: center; flex: 1;">
-                <div class="header-title">❤️ Fake WhatsApp ❤️</div>
+                <div class="header-title"> Fake WhatsApp </div>
                 <div id="lastSeenStatus" style="font-size: 11px; font-weight: normal; opacity: 0.9;">Memuat...</div>
             </div>
             <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
