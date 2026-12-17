@@ -18,10 +18,8 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 
-
-
 def init_db():
-    conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
+    conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute('''
         CREATE TABLE IF NOT EXISTS pesan (
@@ -30,7 +28,7 @@ def init_db():
             isi TEXT,
             waktu TEXT,
             status_baca INTEGER DEFAULT 0,
-            tipe TEXT DEFAULT 'teks'  -- 'teks' atau 'gambar'
+            tipe TEXT DEFAULT 'teks'
         )
     ''')
     conn.commit()
@@ -41,14 +39,14 @@ init_db()
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
 
 # ONLINE USERS
-online_users = {}
-last_seen = {}
+online_users = {}   # { sid: nama }
+last_seen = {}      # { nama: "HH:MM" }
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
-# --- CONNECT: KIRIM HISTORY ---
+# --- CONNECT ---
 @socketio.on('connect')
 def handle_connect():
     conn = sqlite3.connect(DB_PATH)
@@ -56,40 +54,40 @@ def handle_connect():
     c.execute("SELECT pengirim, isi, waktu, status_baca, tipe FROM pesan ORDER BY id ASC")
     rows = c.fetchall()
     conn.close()
-    
     riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3], 'tipe': r[4]} for r in rows]
     emit('load_history', riwayat)
 
 @socketio.on('minta_history')
 def handle_minta_history():
-    conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
+    conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("SELECT pengirim, isi, waktu, status_baca FROM pesan ORDER BY id ASC")
+    c.execute("SELECT pengirim, isi, waktu, status_baca, tipe FROM pesan ORDER BY id ASC")
     rows = c.fetchall()
     conn.close()
-    
-    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3]} for r in rows]
+    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3], 'tipe': r[4]} for r in rows]
     emit('load_history', riwayat)
 
 # --- USER ONLINE ---
 @socketio.on('user_online')
 def handle_user_online(data):
     nama = data.get('nama')
-    if nama:
-        online_users[request.sid] = nama
-        print(f"🟢 {nama} ONLINE")
+    if not nama:
+        return
 
-        # Update status baca
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
-        conn.commit()
-        conn.close()
+    online_users[request.sid] = nama
+    print(f"🟢 {nama} ONLINE")
 
-        # Broadcast status online
-        emit('update_status', {'nama': nama, 'status': 'online'}, broadcast=True)
-        emit('update_last_seen', last_seen, broadcast=True)
-        emit('pesan_telah_dibaca', broadcast=True)
+    # Tandai pesan belum dibaca dari orang lain menjadi dibaca
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
+    conn.commit()
+    conn.close()
+
+    # Broadcast status online
+    emit('update_status', {'nama': nama, 'status': 'online'}, broadcast=True)
+    emit('update_last_seen', last_seen, broadcast=True)
+    emit('pesan_telah_dibaca', {'untuk': nama}, broadcast=True)
 
 # --- DISCONNECT ---
 @socketio.on('disconnect')
@@ -100,26 +98,18 @@ def handle_disconnect():
         tz_jakarta = pytz.timezone('Asia/Jakarta')
         jam = datetime.now(tz_jakarta).strftime("%H:%M")
         last_seen[nama] = jam
-
         emit('update_status', {'nama': nama, 'status': 'offline', 'last_seen': jam}, broadcast=True)
 
+# --- MINTA STATUS ---
 @socketio.on('minta_status')
-def handle_minta_status():
-    emit('update_last_seen', last_seen, broadcast=True)
-    for sid, nm in online_users.items():
-        emit('update_status', {'nama': nm, 'status': 'online'}, broadcast=True)
-
-ADMIN_NAMES = {'toni'}  # Hanya toni yang boleh lihat last seen
-
-@socketio.on('user_online')
-def handle_user_online(data):
+def handle_minta_status(data):
     nama = data.get('nama')
-    if nama:
-        # ...
-        # Kirim last_seen hanya ke user yang berhak
-        for sid, nm in online_users.items():
-            if nm in ADMIN_NAMES:
-                emit('update_last_seen', last_seen, to=sid)
+    if not nama:
+        return
+    emit('update_last_seen', last_seen, to=request.sid)
+    for sid, nm in online_users.items():
+        if nm != nama:
+            emit('update_status', {'nama': nm, 'status': 'online'}, to=request.sid)
 
 # --- PESAN MASUK ---
 @socketio.on('message')
@@ -129,11 +119,11 @@ def handle_message(data):
     pengirim = data.get('pengirim')
     isi = data.get('isi')
     tipe = data.get('tipe', 'teks')
-    
+
     daftar_online = list(online_users.values())
     penerima_online = any(nama != pengirim for nama in daftar_online)
     status_awal = 1 if penerima_online else 0
-    
+
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca, tipe) VALUES (?, ?, ?, ?, ?)",
@@ -172,7 +162,7 @@ def admin_chat():
             return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
 
     if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)  # <-- PASTIKAN PAKAI DB_PATH, BUKAN 'chat.db' atau 'chat_v2.db'
+        conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
         rows = c.fetchall()
@@ -180,7 +170,6 @@ def admin_chat():
         return render_template('admin_chat.html', login_sukses=True, data_chat=rows)
 
     return render_template('admin_chat.html', login_sukses=False)
-
 
 @app.route('/admin-hapus-chat/<int:id_chat>', methods=['POST'])
 def admin_hapus_chat(id_chat):
@@ -204,32 +193,30 @@ def admin_hapus_semua_chat():
         return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
     return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
 
-
 # --- SERVICE WORKER ---
 @app.route('/static/sw.js')
 def serve_sw():
     return send_from_directory('static', 'sw.js', mimetype='application/javascript')
 
+# --- UPLOAD GAMBAR ---
 @app.route('/upload-image', methods=['POST'])
 def upload_image():
     if 'file' not in request.files:
         return jsonify({'status': 'error', 'message': 'Tidak ada file'}), 400
-    
+
     file = request.files['file']
     if file.filename == '':
         return jsonify({'status': 'error', 'message': 'Nama file kosong'}), 400
-    
-    # Validasi ekstensi
+
     allowed = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
     ext = file.filename.rsplit('.', 1)[-1].lower()
     if ext not in allowed:
         return jsonify({'status': 'error', 'message': 'Format tidak didukung'}), 400
-    
-    # Nama file acak agar aman
+
     filename = f"{uuid.uuid4().hex}.{ext}"
     filepath = os.path.join(UPLOAD_FOLDER, filename)
     file.save(filepath)
-    
+
     return jsonify({'status': 'ok', 'filename': filename})
 
 if __name__ == '__main__':
