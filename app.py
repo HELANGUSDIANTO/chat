@@ -42,6 +42,7 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
 
 # ONLINE USERS
 online_users = {}
+last_seen = {}
 
 @app.route('/')
 def index():
@@ -77,21 +78,18 @@ def handle_user_online(data):
     if nama:
         online_users[request.sid] = nama
         print(f"🟢 {nama} ONLINE")
-        
-        conn = sqlite3.connect(os.path.join(BASE_DIR, 'chat_v3.db'))
+
+        # Update status baca
+        conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
-        # Ambil daftar pengirim yang pesannya akan diubah statusnya
-        c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
-        pengirim_list = [row[0] for row in c.fetchall()]
-        
-        # Update status
         c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
         conn.commit()
         conn.close()
-        
-        # Kirim sinyal hanya ke pengirim yang terkait
-        for pengirim in pengirim_list:
-            emit('pesan_telah_dibaca', {'untuk': pengirim}, broadcast=True)
+
+        # Broadcast status online
+        emit('update_status', {'nama': nama, 'status': 'online'}, broadcast=True)
+        emit('update_last_seen', last_seen, broadcast=True)
+        emit('pesan_telah_dibaca', broadcast=True)
 
 # --- DISCONNECT ---
 @socketio.on('disconnect')
@@ -99,6 +97,17 @@ def handle_disconnect():
     nama = online_users.pop(request.sid, None)
     if nama:
         print(f"🔴 {nama} OFFLINE")
+        tz_jakarta = pytz.timezone('Asia/Jakarta')
+        jam = datetime.now(tz_jakarta).strftime("%H:%M")
+        last_seen[nama] = jam
+
+        emit('update_status', {'nama': nama, 'status': 'offline', 'last_seen': jam}, broadcast=True)
+
+@socketio.on('minta_status')
+def handle_minta_status():
+    emit('update_last_seen', last_seen, broadcast=True)
+    for sid, nm in online_users.items():
+        emit('update_status', {'nama': nm, 'status': 'online'}, broadcast=True)
 
 # --- PESAN MASUK ---
 @socketio.on('message')
