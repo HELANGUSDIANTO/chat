@@ -144,7 +144,8 @@ def handle_minta_status(data):
 @socketio.on('message')
 def handle_message(data):
     tz_jakarta = pytz.timezone('Asia/Jakarta')
-    waktu_sekarang = datetime.now(tz_jakarta).strftime("%H:%M")
+    sekarang = datetime.now(tz_jakarta)
+    waktu_sekarang = sekarang.strftime("%Y-%m-%d %H:%M")
     pengirim = data.get('pengirim')
     isi = data.get('isi')
     tipe = data.get('tipe', 'teks')
