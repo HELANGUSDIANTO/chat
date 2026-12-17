@@ -354,6 +354,22 @@
             button.btn-send { width: 40px; height: 40px; }
             .btn-attach { width: 32px; height: 32px; }
         }
+
+            .date-separator {
+            align-self: center;
+            background: rgba(0, 0, 0, 0.15);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 12px;
+            margin: 8px 0;
+            backdrop-filter: blur(2px);
+        }
+        body.dark-mode .date-separator {
+            background: rgba(255, 255, 255, 0.15);
+            color: #e9edef;
+        }
             
     </style>
 </head>
@@ -502,8 +518,59 @@
             }
         }
 
+        // --- HELPER TANGGAL ---
+        function formatTanggal(waktuStr) {
+            // waktuStr format: "YYYY-MM-DD HH:MM"
+            const [tgl, jam] = waktuStr.split(" ");
+            const [tahun, bulan, hari] = tgl.split("-");
+            const d = new Date(tahun, bulan - 1, hari);
+            
+            const hariIni = new Date();
+            hariIni.setHours(0,0,0,0);
+            const kemarin = new Date(hariIni);
+            kemarin.setDate(kemarin.getDate() - 1);
+            
+            if (d.getTime() === hariIni.getTime()) return "Hari Ini";
+            if (d.getTime() === kemarin.getTime()) return "Kemarin";
+            
+            const namaBulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+            return `${hari} ${namaBulan[bulan-1]} ${tahun}`;
+        }
+        
+        function formatJam(waktuStr) {
+            const [tgl, jam] = waktuStr.split(" ");
+            return jam;
+        }
+        
+        function formatBubbleTime(waktuStr) {
+            const [tgl, jam] = waktuStr.split(" ");
+            const d = new Date(tgl);
+            const hariIni = new Date();
+            hariIni.setHours(0,0,0,0);
+            
+            if (d.getTime() === hariIni.getTime()) {
+                return jam; // Hari ini cukup jam
+            }
+            // Bukan hari ini: tampilkan tanggal singkat + jam
+            const [tahun, bulan, hari] = tgl.split("-");
+            return `${hari}/${bulan} ${jam}`;
+        }
+        
         // --- TAMPILKAN PESAN ---
+                let lastTanggal = null; // Variabel global untuk melacak tanggal terakhir
+
         function tampilkanPesan(data) {
+            const tanggalPesan = data.waktu.split(" ")[0]; // "YYYY-MM-DD"
+
+            // Tambahkan date separator jika tanggal berbeda
+            if (tanggalPesan !== lastTanggal) {
+                const separator = document.createElement('div');
+                separator.className = 'date-separator';
+                separator.textContent = formatTanggal(data.waktu);
+                chatBox.appendChild(separator);
+                lastTanggal = tanggalPesan;
+            }
+
             const isMe = (data.pengirim === myName);
             const wrap = document.createElement('div');
             wrap.className = `message-wrap ${isMe ? 'me' : 'you'}`;
@@ -531,7 +598,7 @@
 
             const time = document.createElement('div');
             time.className = 'time-stamp';
-            time.textContent = data.waktu;
+            time.textContent = formatBubbleTime(data.waktu);
 
             if (isMe) {
                 const checkSpan = document.createElement('span');
@@ -677,6 +744,7 @@
                 }
             }
         });
+        
     </script>
 
     <script>
