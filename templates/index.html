@@ -219,7 +219,7 @@
             text-align: right;
         }
 
-        /* --- INPUT AREA --- */
+                /* --- INPUT AREA --- */
         .input-area {
             display: flex;
             padding: 10px;
@@ -227,11 +227,14 @@
             align-items: center;
             gap: 6px;
             width: 100%;
+            max-width: 100%;
             box-sizing: border-box;
+            flex-wrap: nowrap;
+            overflow: hidden;
         }
         input[type="text"]#messageInput {
             flex: 1;
-            min-width: 0; /* Penting agar input bisa menyusut di layar sempit */
+            min-width: 0;
             padding: 12px 15px;
             border: none;
             border-radius: 25px;
@@ -271,6 +274,28 @@
         }
         .btn-attach:hover { transform: scale(1.1); }
 
+        /* --- BUBBLE PESAN --- */
+        .message-wrap {
+            display: flex;
+            flex-direction: column;
+            max-width: 80%;
+            animation: popIn 0.3s ease-out;
+            overflow: hidden;
+        }
+        .bubble {
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 14px;
+            color: var(--text-main);
+            position: relative;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            word-break: break-word;
+            max-width: 100%;
+            min-height: 20px;
+            line-height: 1.4;
+        }
         .bubble img.chat-image {
             max-width: 100%;
             border-radius: 8px;
@@ -290,6 +315,34 @@
             position: absolute;
             bottom: 4px;
             right: 4px;
+            z-index: 2;
+        }
+
+        /* --- MEDIA QUERY HP --- */
+        @media (max-width: 400px) {
+            .chat-container {
+                max-width: 100%;
+                height: 100vh;
+                border-radius: 0;
+            }
+            .header {
+                padding: 10px 15px;
+                font-size: 1rem;
+            }
+            .chat-box {
+                padding: 10px 12px;
+            }
+            .input-area {
+                padding: 8px;
+            }
+            button.btn-send {
+                width: 40px;
+                height: 40px;
+            }
+            .btn-attach {
+                width: 32px;
+                height: 32px;
+            }
         }
 
         /* --- CEKLIS --- */
