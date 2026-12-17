@@ -41,6 +41,8 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
 # ONLINE USERS
 online_users = {}   # { sid: nama }
 last_seen = {}      # { nama: "HH:MM" }
+# Privasi: siapa yang boleh melihat last seen orang lain
+CAN_VIEW_LAST_SEEN = {"toni"}   # hanya toni yang boleh lihat last seen
 
 @app.route('/')
 def index():
@@ -77,16 +79,22 @@ def handle_user_online(data):
     online_users[request.sid] = nama
     print(f"🟢 {nama} ONLINE")
 
-    # Tandai pesan belum dibaca dari orang lain menjadi dibaca
+    # Update status baca
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
     conn.commit()
     conn.close()
 
-    # Broadcast status online
+    # Broadcast status online ke semua
     emit('update_status', {'nama': nama, 'status': 'online'}, broadcast=True)
-    emit('update_last_seen', last_seen, broadcast=True)
+
+    # Kirim last_seen hanya ke user yang berhak
+    last_seen_lawan = {k: v for k, v in last_seen.items() if k != nama}
+    for sid, nm in online_users.items():
+        if nm in CAN_VIEW_LAST_SEEN:
+            emit('update_last_seen', last_seen_lawan, to=sid)
+
     emit('pesan_telah_dibaca', {'untuk': nama}, broadcast=True)
 
 # --- DISCONNECT ---
@@ -98,7 +106,15 @@ def handle_disconnect():
         tz_jakarta = pytz.timezone('Asia/Jakarta')
         jam = datetime.now(tz_jakarta).strftime("%H:%M")
         last_seen[nama] = jam
-        emit('update_status', {'nama': nama, 'status': 'offline', 'last_seen': jam}, broadcast=True)
+
+        # Broadcast status offline ke semua (tanpa last_seen)
+        emit('update_status', {'nama': nama, 'status': 'offline'}, broadcast=True)
+
+        # Kirim last_seen hanya ke user yang berhak
+        last_seen_lawan = {k: v for k, v in last_seen.items() if k != nama}
+        for sid, nm in online_users.items():
+            if nm in CAN_VIEW_LAST_SEEN:
+                emit('update_last_seen', last_seen_lawan, to=sid)
 
 # --- MINTA STATUS ---
 @socketio.on('minta_status')
@@ -106,10 +122,16 @@ def handle_minta_status(data):
     nama = data.get('nama')
     if not nama:
         return
-    emit('update_last_seen', last_seen, to=request.sid)
+
+    # Kirim status online lawan chat (siapa saja boleh lihat online)
     for sid, nm in online_users.items():
         if nm != nama:
             emit('update_status', {'nama': nm, 'status': 'online'}, to=request.sid)
+
+    # Kirim last_seen HANYA jika user berhak
+    if nama in CAN_VIEW_LAST_SEEN:
+        last_seen_lawan = {k: v for k, v in last_seen.items() if k != nama}
+        emit('update_last_seen', last_seen_lawan, to=request.sid)
 
 # --- PESAN MASUK ---
 @socketio.on('message')
