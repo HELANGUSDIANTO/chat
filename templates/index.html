@@ -370,6 +370,33 @@
             background: rgba(255, 255, 255, 0.15);
             color: #e9edef;
         }
+
+        /* --- FULLSCREEN DI HP --- */
+        @media (max-width: 600px) {
+            html, body {
+                height: 100%;
+                overflow: hidden;
+            }
+            body {
+                display: block;
+                background: var(--bg-chat);
+            }
+            .chat-container {
+                width: 100%;
+                max-width: 100%;
+                height: 100dvh; /* Dynamic viewport height: memperhitungkan address bar HP */
+                border-radius: 0;
+                box-shadow: none;
+                margin: 0;
+            }
+            .header {
+                padding-top: calc(15px + env(safe-area-inset-top)); /* Hindari notch/status bar */
+                padding-bottom: 15px;
+            }
+            .input-area {
+                padding-bottom: calc(15px + env(safe-area-inset-bottom)); /* Hindari navigation bar */
+            }
+        }
             
     </style>
 </head>
