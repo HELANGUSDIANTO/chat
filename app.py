@@ -79,9 +79,14 @@ def handle_user_online(data):
     online_users[request.sid] = nama
     print(f"🟢 {nama} ONLINE")
 
-    # Update status baca
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
+
+    # Cari pengirim pesan yang belum dibaca (dari orang lain)
+    c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
+    pengirim_list = [row[0] for row in c.fetchall()]
+
+    # Tandai pesan tersebut sebagai sudah dibaca
     c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
     conn.commit()
     conn.close()
@@ -95,7 +100,9 @@ def handle_user_online(data):
         if nm in CAN_VIEW_LAST_SEEN:
             emit('update_last_seen', last_seen_lawan, to=sid)
 
-    emit('pesan_telah_dibaca', {'untuk': nama}, broadcast=True)
+    # Kirim sinyal ceklis ke pengirim yang pesannya baru dibaca
+    for pengirim in pengirim_list:
+        emit('pesan_telah_dibaca', {'untuk': pengirim}, broadcast=True)
 
 # --- DISCONNECT ---
 @socketio.on('disconnect')
