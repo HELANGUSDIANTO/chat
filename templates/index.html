@@ -743,12 +743,15 @@
         // --- PESAN BARU ---
         socket.on('message', function(data) {
             tampilkanPesan(data);
+
             if (data.pengirim !== myName) {
                 const audioNotif = document.getElementById('notifSound');
                 if (audioNotif) audioNotif.play().catch(e => console.log("Audio diblokir"));
 
                 unreadCount++;
-                if ('setAppBadge' in navigator) navigator.setAppBadge(unreadCount);
+                if ('setAppBadge' in navigator) {
+                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error:", err));
+                }
 
                 if (Notification.permission === "granted") {
                     new Notification(`Pesan baru dari ${data.pengirim}`, { body: data.isi });
@@ -805,7 +808,9 @@
         // --- FOCUS WINDOW ---
         window.addEventListener('focus', () => {
             unreadCount = 0;
-            if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(err => console.log(err));
+            if ('clearAppBadge' in navigator) {
+                navigator.clearAppBadge().catch(err => console.log(err));
+            }
         });
 
         // --- KIRIM FOTO ---
