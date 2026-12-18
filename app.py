@@ -69,6 +69,15 @@ CAN_VIEW_LAST_SEEN = {"toni"}   # hanya toni yang boleh lihat last seen
 def serve_upload(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
 
+@app.route('/sw.js')
+def service_worker():
+    # Disajikan dari root agar scope-nya '/' (kalau dari /static/ scope-nya hanya /static/)
+    resp = make_response(send_from_directory(os.path.join(BASE_DIR, 'static'), 'sw.js'))
+    resp.headers['Content-Type'] = 'application/javascript'
+    resp.headers['Cache-Control'] = 'no-cache'
+    resp.headers['Service-Worker-Allowed'] = '/'
+    return resp
+
 @app.route('/')
 def index():
     return render_template('index.html')
