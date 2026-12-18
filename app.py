@@ -19,9 +19,12 @@ app = Flask(__name__)
 app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, 'chat_v3.db')
+# DATA_DIR: arahkan ke volume Railway (mis. /data) agar database & foto tidak hilang saat deploy
+DATA_DIR = os.environ.get('DATA_DIR', BASE_DIR)
+os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, 'chat_v3.db')
 
-UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
+UPLOAD_FOLDER = os.path.join(DATA_DIR, 'uploads') if os.environ.get('DATA_DIR') else os.path.join(BASE_DIR, 'static', 'uploads')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
@@ -61,6 +64,10 @@ online_users = {}   # { sid: nama }
 last_seen = {}      # { nama: "HH:MM" }
 # Privasi: siapa yang boleh melihat last seen orang lain
 CAN_VIEW_LAST_SEEN = {"toni"}   # hanya toni yang boleh lihat last seen
+
+@app.route('/static/uploads/<path:filename>')
+def serve_upload(filename):
+    return send_from_directory(UPLOAD_FOLDER, filename)
 
 @app.route('/')
 def index():
