@@ -274,6 +274,37 @@
             line-height: 1.4;
             display: block; /* pastikan bubble punya tinggi */
         }
+
+                /* --- GAMBAR DI CHAT --- */
+        .bubble img.chat-image {
+            max-width: 220px;
+            max-height: 280px;
+            width: auto;
+            height: auto;
+            border-radius: 8px;
+            cursor: pointer;
+            display: block;
+            object-fit: cover;
+        }
+
+        .bubble.image-only {
+            padding: 4px;
+            background: transparent;
+            box-shadow: none;
+            max-width: 220px;
+        }
+
+        .bubble.image-only .time-stamp {
+            background: rgba(0,0,0,0.5);
+            color: #fff;
+            padding: 2px 5px;
+            border-radius: 4px;
+            position: absolute;
+            bottom: 4px;
+            right: 4px;
+            z-index: 2;
+        }
+        
         .message-wrap.me .bubble {
             background: var(--bubble-me);
             border-radius: 10px 10px 0 10px;
@@ -417,7 +448,7 @@
             <button class="btn-theme" id="themeToggle" onclick="toggleDarkMode()">🌙</button>
             <div style="text-align: center; flex: 1;">
                 <div class="header-title"> Fake WhatsApp </div>
-                <div id="lastSeenStatus" style="font-size: 11px; font-weight: normal; opacity: 0.9;">Memuat...</div>
+                <div id="lastSeenStatus" style="font-size: 11px; font-weight: normal; opacity: 0.9;">offline</div>
             </div>
             <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
         </div>
