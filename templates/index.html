@@ -428,7 +428,61 @@
                 padding-bottom: calc(15px + env(safe-area-inset-bottom)); /* Hindari navigation bar */
             }
         }
-            
+
+                /* --- AREA PREVIEW FOTO --- */
+        #previewArea {
+            position: relative;
+            z-index: 2;
+            background: var(--bg-input);
+            padding: 10px 15px;
+            border-top: 1px solid rgba(0,0,0,0.1);
+            display: none;
+        }
+
+        #previewList {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+
+        #previewList img {
+            width: 60px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+
+        #previewArea button {
+            border: none;
+            padding: 8px 18px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            color: #fff;
+            margin-right: 8px;
+        }
+
+        #btnKirimFoto {
+            background: #128c7e;
+        }
+        #btnKirimFoto:hover {
+            background: #0f7a6e;
+        }
+        #btnKirimFoto:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+
+        #btnBatalFoto {
+            background: #dc3545;
+        }
+        #btnBatalFoto:hover {
+            background: #c82333;
+        }
+        
     </style>
 </head>
 <body>
