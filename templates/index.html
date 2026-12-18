@@ -509,11 +509,10 @@
 
         <div id="typingIndicator">Seseorang sedang mengetik...</div>
         <div class="chat-box" id="chatBox"></div>
-    <div id="previewArea" style="display: none; padding: 10px; background: var(--bg-input); border-bottom: 1px solid #ddd;">
-    <div id="previewList" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;"></div>
-    <button id="btnKirimFoto" style="background: #128c7e; color: white; border: none; padding: 8px 16px; border-radius: 20px; cursor: pointer;">Kirim Foto</button>
-    <button id="btnBatalFoto" style="background: #dc3545; color: white; border: none; padding: 8px 16px; border-radius: 20px; cursor: pointer; margin-left: 8px;">Batal</button>
-    </div>
+            <!-- AREA PREVIEW FOTO -->
+        <div id="previewArea" style="display: none; padding: 10px; background: var(--bg-input); border-top: 1px solid rgba(0,0,0,0.1); position: relative; z-index: 2;">
+            <div id="previewList" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+        </div>
 
         <div class="input-area">
             <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
@@ -813,6 +812,7 @@
         document.getElementById('btnAttach').addEventListener('click', () => {
             document.getElementById('fileInput').click();
         });
+              
                 // --- KIRIM FOTO (MULTIPLE + PREVIEW) ---
         let fileAntrean = [];
 
@@ -824,13 +824,30 @@
             const files = Array.from(this.files);
             if (files.length === 0) return;
 
-            fileAntrean = files;
+            // Tambahkan ke antrean
+            fileAntrean = fileAntrean.concat(files);
 
+            renderPreview();
+            this.value = ''; // reset input
+        });
+
+        function renderPreview() {
             const previewArea = document.getElementById('previewArea');
             const previewList = document.getElementById('previewList');
             previewList.innerHTML = '';
 
+            if (fileAntrean.length === 0) {
+                previewArea.style.display = 'none';
+                return;
+            }
+
+            previewArea.style.display = 'block';
+
             fileAntrean.forEach((file, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.style.position = 'relative';
+                wrapper.style.display = 'inline-block';
+
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     const img = document.createElement('img');
@@ -840,54 +857,76 @@
                     img.style.objectFit = 'cover';
                     img.style.borderRadius = '6px';
                     img.style.border = '1px solid #ccc';
-                    previewList.appendChild(img);
+                    wrapper.appendChild(img);
+
+                    // Tombol X untuk hapus dari antrean
+                    const btnX = document.createElement('button');
+                    btnX.textContent = '✕';
+                    btnX.style.position = 'absolute';
+                    btnX.style.top = '-5px';
+                    btnX.style.right = '-5px';
+                    btnX.style.background = '#dc3545';
+                    btnX.style.color = '#fff';
+                    btnX.style.border = 'none';
+                    btnX.style.borderRadius = '50%';
+                    btnX.style.width = '20px';
+                    btnX.style.height = '20px';
+                    btnX.style.fontSize = '11px';
+                    btnX.style.cursor = 'pointer';
+                    btnX.style.lineHeight = '1';
+                    btnX.onclick = () => {
+                        fileAntrean.splice(index, 1);
+                        renderPreview();
+                    };
+                    wrapper.appendChild(btnX);
                 };
                 reader.readAsDataURL(file);
+                previewList.appendChild(wrapper);
             });
+        }
 
-            previewArea.style.display = 'block';
-            this.value = ''; // reset input agar bisa pilih file lagi
-        });
+        // Modifikasi kirimPesan agar mengirim foto dulu kalau ada antrean
+        async function kirimPesan() {
+            // Jika ada foto di antrean, kirim foto dulu
+            if (fileAntrean.length > 0) {
+                const btn = document.getElementById('btnKirim');
+                btn.disabled = true;
 
-        document.getElementById('btnKirimFoto').addEventListener('click', async () => {
-            if (fileAntrean.length === 0) return;
+                for (const file of fileAntrean) {
+                    const formData = new FormData();
+                    formData.append('file', file);
 
-            const btnKirim = document.getElementById('btnKirimFoto');
-            btnKirim.disabled = true;
-            btnKirim.textContent = 'Mengirim...';
-
-            for (const file of fileAntrean) {
-                const formData = new FormData();
-                formData.append('file', file);
-
-                try {
-                    const res = await fetch('/upload-image', { method: 'POST', body: formData });
-                    const data = await res.json();
-                    if (data.status === 'ok') {
-                        socket.send({ pengirim: myName, isi: data.filename, tipe: 'gambar' });
-                    } else {
-                        alert('Gagal upload: ' + data.message);
+                    try {
+                        const res = await fetch('/upload-image', { method: 'POST', body: formData });
+                        const data = await res.json();
+                        if (data.status === 'ok') {
+                            socket.send({ pengirim: myName, isi: data.filename, tipe: 'gambar' });
+                        } else {
+                            alert('Gagal upload: ' + data.message);
+                        }
+                    } catch (err) {
+                        alert('Error upload foto');
+                        console.error(err);
                     }
-                } catch (err) {
-                    alert('Error upload foto');
-                    console.error(err);
                 }
+
+                // Reset antrean
+                fileAntrean = [];
+                renderPreview();
+                btn.disabled = false;
+                return;
             }
 
-            // Reset
-            fileAntrean = [];
-            document.getElementById('previewList').innerHTML = '';
-            document.getElementById('previewArea').style.display = 'none';
-            btnKirim.disabled = false;
-            btnKirim.textContent = 'Kirim Foto';
-        });
-
-        document.getElementById('btnBatalFoto').addEventListener('click', () => {
-            fileAntrean = [];
-            document.getElementById('previewList').innerHTML = '';
-            document.getElementById('previewArea').style.display = 'none';
-        });
-
+            // Jika tidak ada foto, kirim teks biasa
+            const input = document.getElementById('messageInput');
+            const pesan = input.value.trim();
+            if (pesan !== "") {
+                socket.send({ pengirim: myName, isi: pesan });
+                input.value = '';
+                socket.emit('stop_typing');
+            }
+        }
+        
         // --- STATUS ONLINE / LAST SEEN ---
         socket.on('update_status', function(data) {
             if (data.nama === myName) return;
