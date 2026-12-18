@@ -562,7 +562,18 @@
                 socket.emit('user_online', { nama: myName });
                 socket.emit('minta_status', { nama: myName });
                 socket.emit('minta_history');
-                if ("Notification" in window && Notification.permission === "granted") subscribePush();
+                if ("Notification" in window) {
+                    if (Notification.permission === "granted") {
+                        subscribePush();
+                    } else if (Notification.permission === "default") {
+                        // Izin notifikasi harus diminta lewat sentuhan pengguna
+                        const mintaIzin = () => {
+                            Notification.requestPermission().then(p => { if (p === "granted") subscribePush(); });
+                        };
+                        document.addEventListener("click", mintaIzin, { once: true });
+                        document.addEventListener("touchend", mintaIzin, { once: true });
+                    }
+                }
 
                 setTimeout(() => document.getElementById('messageInput').focus(), 500);
             } else {
