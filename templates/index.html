@@ -565,13 +565,9 @@
                 if ("Notification" in window) {
                     if (Notification.permission === "granted") {
                         subscribePush();
-                    } else if (Notification.permission === "default") {
-                        // Izin notifikasi harus diminta lewat sentuhan pengguna
-                        const mintaIzin = () => {
-                            Notification.requestPermission().then(p => { if (p === "granted") subscribePush(); });
-                        };
-                        document.addEventListener("click", mintaIzin, { once: true });
-                        document.addEventListener("touchend", mintaIzin, { once: true });
+                    } else {
+                        // Izin harus diminta lewat sentuhan pengguna; tampilkan status agar terlihat
+                        setNotifStatus(Notification.permission === "denied" ? "Notifikasi diblokir. Ketuk di sini untuk petunjuk" : "Ketuk di sini untuk mengaktifkan notifikasi", false);
                     }
                 }
 
@@ -989,34 +985,62 @@
             return outputArray;
         }
 
+        function setNotifStatus(teks, ok) {
+            let el = document.getElementById('notifStatus');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'notifStatus';
+                el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;padding:6px 10px;border-radius:14px;font-size:12px;color:#fff;max-width:80%;';
+                el.addEventListener('click', () => { aktifkanNotifikasi(); });
+                document.body.appendChild(el);
+            }
+            el.style.background = ok ? '#128c7e' : '#c0392b';
+            el.textContent = teks;
+            if (ok) setTimeout(() => el.remove(), 4000);
+        }
+
+        async function aktifkanNotifikasi() {
+            if (!('Notification' in window)) return setNotifStatus('Notifikasi tidak didukung browser ini', false);
+            if (Notification.permission === 'denied') {
+                return setNotifStatus('Notifikasi diblokir. Buka Pengaturan situs di Chrome dan izinkan, lalu ketuk di sini', false);
+            }
+            const p = await Notification.requestPermission();
+            if (p === 'granted') subscribePush();
+            else setNotifStatus('Izin notifikasi ditolak. Ketuk di sini untuk coba lagi', false);
+        }
+
         async function subscribePush() {
             if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-                console.log('Push tidak didukung browser');
-                return;
+                return setNotifStatus('Push tidak didukung browser ini', false);
             }
 
             try {
-                const registration = await navigator.serviceWorker.ready;
-                const subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-                });
+                setNotifStatus('Mendaftarkan notifikasi...', false);
+                const registration = await Promise.race([
+                    navigator.serviceWorker.ready,
+                    new Promise((_, rej) => setTimeout(() => rej(new Error('Service worker belum aktif')), 8000))
+                ]);
+                let subscription = await registration.pushManager.getSubscription();
+                if (!subscription) {
+                    subscription = await registration.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+                    });
+                }
 
-                // Kirim subscription ke server
-                await fetch('/save-subscription', {
+                const res = await fetch('/save-subscription', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        nama: myName,
-                        subscription: subscription
-                    })
+                    body: JSON.stringify({ nama: myName, subscription: subscription })
                 });
-                console.log('✅ Push subscription berhasil disimpan');
+                if (!res.ok) throw new Error('Server menolak (' + res.status + ')');
+                setNotifStatus('Notifikasi aktif', true);
             } catch (err) {
-                console.error('❌ Gagal subscribe push:', err);
+                console.error('Gagal subscribe push:', err);
+                setNotifStatus('Gagal: ' + (err && err.message ? err.message : err) + ' (ketuk untuk coba lagi)', false);
             }
         }
-        
+
     </script>
 
     <script>
