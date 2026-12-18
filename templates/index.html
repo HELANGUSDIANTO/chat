@@ -562,6 +562,7 @@
                 socket.emit('user_online', { nama: myName });
                 socket.emit('minta_status', { nama: myName });
                 socket.emit('minta_history');
+                if ("Notification" in window && Notification.permission === "granted") subscribePush();
 
                 setTimeout(() => document.getElementById('messageInput').focus(), 500);
             } else {
@@ -588,7 +589,7 @@
             myName = inputName;
             localStorage.setItem('namaSaya', myName);
 
-            if ("Notification" in window) Notification.requestPermission();
+            if ("Notification" in window) Notification.requestPermission().then(p => { if (p === "granted") subscribePush(); });
 
             const audio = document.getElementById('notifSound');
             if (audio) {
