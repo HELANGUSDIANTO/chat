@@ -32,16 +32,27 @@ self.addEventListener('push', (event) => {
     
     event.waitUntil(
         self.registration.showNotification(data.title, options)
+            .then(() => self.registration.getNotifications())
+            .then((list) => {
+                // Badge = jumlah notifikasi yang belum dibuka
+                if (self.navigator && 'setAppBadge' in self.navigator) {
+                    return self.navigator.setAppBadge(list.length);
+                }
+            })
+            .catch((err) => console.log('Badge error:', err))
     );
 });
 
 // Klik notifikasi → buka aplikasi
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
+    if (self.navigator && 'clearAppBadge' in self.navigator) {
+        self.navigator.clearAppBadge().catch(() => {});
+    }
     event.waitUntil(
         clients.matchAll({ type: 'window' }).then((clientList) => {
             for (const client of clientList) {
-                if (client.url === '/' && 'focus' in client) {
+                if (new URL(client.url).pathname === '/' && 'focus' in client) {
                     return client.focus();
                 }
             }
