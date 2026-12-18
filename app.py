@@ -6,6 +6,12 @@ from datetime import datetime
 import pytz
 from werkzeug.utils import secure_filename
 import uuid
+from pywebpush import webpush, WebPushException
+import json
+
+VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', 'BGbN60JkWvNjmY1wqZdialidyDl5UC23gDIkWM0bTZtUzdAYGWILscSPdC682CXg8av5aUOElDSbaN6cbNvEsrc')
+VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
+VAPID_CLAIMS = {"sub": "mailto:helangusdianto@gmail.com"} 
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
@@ -29,6 +35,16 @@ def init_db():
             waktu TEXT,
             status_baca INTEGER DEFAULT 0,
             tipe TEXT DEFAULT 'teks'
+        )
+    ''')
+    # Tabel untuk menyimpan push subscription
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nama TEXT,
+            endpoint TEXT UNIQUE,
+            p256dh TEXT,
+            auth TEXT
         )
     ''')
     conn.commit()
@@ -168,6 +184,52 @@ def handle_message(data):
         'status_baca': status_awal,
         'tipe': tipe
     }, broadcast=True)
+        # Kirim push notification ke subscriber lain
+    if tipe == 'teks':
+        kirim_push_ke_semua(pengirim, isi)
+    else:
+        kirim_push_ke_semua(pengirim, "📷 Mengirim foto")
+
+# --- FUNGSI KIRIM PUSH KE SEMUA SUBSCRIBER ---
+def kirim_push_ke_semua(pengirim, isi):
+    """Kirim push notification ke semua subscriber (kecuali pengirim)"""
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute(
+        "SELECT nama, endpoint, p256dh, auth FROM push_subscriptions WHERE nama != ?",
+        (pengirim,)
+    )
+    subs = c.fetchall()
+    conn.close()
+
+    for nama, endpoint, p256dh, auth in subs:
+        try:
+            webpush(
+                subscription_info={
+                    "endpoint": endpoint,
+                    "keys": {"p256dh": p256dh, "auth": auth}
+                },
+                data=json.dumps({
+                    "title": f"Pesan baru dari {pengirim}",
+                    "body": isi,
+                    "icon": "/static/icon-192.png",
+                    "badge": "/static/icon-192.png",
+                    "url": "/"
+                }),
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims=VAPID_CLAIMS
+            )
+            print(f"✅ Push terkirim ke {nama}")
+        except WebPushException as e:
+            print(f"❌ Gagal kirim push ke {nama}: {e}")
+            # Hapus subscription yang sudah expired (404/410)
+            if e.response and e.response.status_code in [404, 410]:
+                conn = sqlite3.connect(DB_PATH)
+                c = conn.cursor()
+                c.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
+                conn.commit()
+                conn.close()
+                print(f"🗑️ Subscription {nama} dihapus (expired)")
 
 # --- TYPING ---
 @socketio.on('typing')
@@ -249,8 +311,40 @@ def upload_image():
 
     return jsonify({'status': 'ok', 'filename': filename})
 
+# --- SIMPAN PUSH SUBSCRIPTION ---
+@app.route('/save-subscription', methods=['POST'])
+def save_subscription():
+    data = request.json
+    nama = data.get('nama')
+    sub = data.get('subscription')
+
+    if not nama or not sub:
+        return jsonify({'status': 'error', 'message': 'Data tidak lengkap'}), 400
+
+    try:
+        endpoint = sub.get('endpoint')
+        keys = sub.get('keys', {})
+        p256dh = keys.get('p256dh')
+        auth = keys.get('auth')
+
+        if not endpoint or not p256dh or not auth:
+            return jsonify({'status': 'error', 'message': 'Subscription tidak valid'}), 400
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute('''
+            INSERT OR REPLACE INTO push_subscriptions (nama, endpoint, p256dh, auth)
+            VALUES (?, ?, ?, ?)
+        ''', (nama, endpoint, p256dh, auth))
+        conn.commit()
+        conn.close()
+
+        return jsonify({'status': 'ok', 'message': 'Subscription disimpan'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
 if __name__ == '__main__':
     if os.environ.get('RAILWAY_ENVIRONMENT'):
         print("Running in production mode via Gunicorn")
     else:
-        socketio.run(app, debug=True, host='0.0.0.0', port=5002)
+        socketio.run(app, debug=False, host='0.0.0.0', port=5002)
