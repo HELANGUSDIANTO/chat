@@ -1,3 +1,5 @@
+from gevent import monkey
+monkey.patch_all()
 from flask import Flask, render_template, request, make_response, jsonify, send_from_directory
 from flask_socketio import SocketIO, send, emit
 import sqlite3
