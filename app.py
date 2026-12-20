@@ -1,6 +1,6 @@
 from gevent import monkey
 monkey.patch_all()
-from flask import Flask, render_template, request, make_response, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify, send_from_directory, session
 from flask_socketio import SocketIO, send, emit
 import sqlite3
 import os
@@ -10,19 +10,49 @@ from werkzeug.utils import secure_filename
 import uuid
 from pywebpush import webpush, WebPushException
 import json
+import hmac
+import secrets
+import time
 
 VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', 'BGbN60JkWvNjmY1wqZdialidyDl5UC23gDIkWM0bTZtUzdAYGWILscSPdC682CXg8av5aUOElDSbaN6cbNvEsrc')
 VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
 VAPID_CLAIMS = {"sub": "mailto:helangusdianto@gmail.com"} 
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'rahasia_kita_berdua'
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # DATA_DIR: arahkan ke volume Railway (mis. /data) agar database & foto tidak hilang saat deploy
 DATA_DIR = os.environ.get('DATA_DIR', BASE_DIR)
 os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, 'chat_v3.db')
+
+def muat_secret_key():
+    """SECRET_KEY dari env; jika tidak ada, buat acak sekali dan simpan di DATA_DIR agar sesi tetap valid setelah restart."""
+    dari_env = os.environ.get('SECRET_KEY')
+    if dari_env:
+        return dari_env
+    path = os.path.join(DATA_DIR, '.secret_key')
+    try:
+        with open(path) as f:
+            kunci = f.read().strip()
+            if kunci:
+                return kunci
+    except OSError:
+        pass
+    kunci = secrets.token_hex(32)
+    try:
+        with open(path, 'w') as f:
+            f.write(kunci)
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return kunci
+
+app.config['SECRET_KEY'] = muat_secret_key()
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = bool(os.environ.get('RAILWAY_ENVIRONMENT'))
+app.config['PERMANENT_SESSION_LIFETIME'] = 3600
 
 UPLOAD_FOLDER = os.path.join(DATA_DIR, 'uploads') if os.environ.get('DATA_DIR') else os.path.join(BASE_DIR, 'static', 'uploads')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -63,6 +93,11 @@ def init_db():
         c.execute("ALTER TABLE pesan ADD COLUMN dihapus INTEGER DEFAULT 0")
     if 'klien_id' not in kolom:
         c.execute("ALTER TABLE pesan ADD COLUMN klien_id TEXT")
+    c.execute("PRAGMA table_info(push_subscriptions)")
+    kolom_sub = {row[1] for row in c.fetchall()}
+    for nama_kolom in ('terakhir_daftar', 'terakhir_push', 'hasil_push'):
+        if nama_kolom not in kolom_sub:
+            c.execute(f"ALTER TABLE push_subscriptions ADD COLUMN {nama_kolom} TEXT")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pesan_klien_id ON pesan(klien_id) WHERE klien_id IS NOT NULL")
     conn.commit()
     conn.close()
@@ -304,6 +339,19 @@ def handle_edit_pesan(data):
     return {'status': 'ok'}
 
 # --- FUNGSI KIRIM PUSH KE SEMUA SUBSCRIBER ---
+def waktu_jakarta():
+    return datetime.now(pytz.timezone('Asia/Jakarta')).strftime("%Y-%m-%d %H:%M")
+
+def catat_hasil_push(endpoint, hasil):
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.execute("UPDATE push_subscriptions SET terakhir_push = ?, hasil_push = ? WHERE endpoint = ?",
+                     (waktu_jakarta(), hasil[:200], endpoint))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Gagal mencatat hasil push: {e}")
+
 def kirim_push_ke_semua(pengirim, isi, lewati=()):
     """Kirim push ke semua subscriber kecuali pengirim dan yang sedang membuka chat."""
     conn = sqlite3.connect(DB_PATH)
@@ -342,9 +390,12 @@ def kirim_push_ke_semua(pengirim, isi, lewati=()):
                 vapid_private_key=VAPID_PRIVATE_KEY,
                 vapid_claims=VAPID_CLAIMS
             )
+            catat_hasil_push(endpoint, "ok")
             print(f"✅ Push terkirim ke {nama}")
         except WebPushException as e:
             print(f"❌ Gagal kirim push ke {nama}: {e}")
+            kode = e.response.status_code if e.response is not None else '-'
+            catat_hasil_push(endpoint, f"gagal ({kode})")
             # Hapus subscription yang sudah expired (404/410)
             if e.response is not None and e.response.status_code in [404, 410]:
                 conn = sqlite3.connect(DB_PATH)
@@ -355,6 +406,7 @@ def kirim_push_ke_semua(pengirim, isi, lewati=()):
                 print(f"🗑️ Subscription {nama} dihapus (expired)")
         except Exception as e:
             print(f"❌ Error push ke {nama}: {e}")
+            catat_hasil_push(endpoint, f"error: {type(e).__name__}")
 
 # --- TYPING ---
 @socketio.on('typing')
@@ -366,49 +418,194 @@ def handle_stop_typing():
     emit('stop_typing', broadcast=True, include_self=False)
 
 # --- ADMIN ---
-ADMIN_PIN = "123456"
+# PIN dibaca dari environment. Tanpa ADMIN_PIN, login admin dinonaktifkan (tidak ada PIN bawaan).
+ADMIN_PIN = os.environ.get('ADMIN_PIN', '')
+MAKS_GAGAL = 5
+KUNCI_DETIK = 300
+gagal_login = {}  # { ip: {'jumlah': n, 'sampai': epoch} }
+
+def ip_klien():
+    xff = request.headers.get('X-Forwarded-For', '')
+    return (xff.split(',')[0].strip() if xff else request.remote_addr) or '?'
+
+def sisa_kunci(ip):
+    info = gagal_login.get(ip)
+    if info and info['sampai'] > time.time():
+        return int(info['sampai'] - time.time()) + 1
+    return 0
+
+def catat_gagal(ip):
+    info = gagal_login.setdefault(ip, {'jumlah': 0, 'sampai': 0})
+    if info['sampai'] and info['sampai'] <= time.time():
+        info['jumlah'], info['sampai'] = 0, 0
+    info['jumlah'] += 1
+    if info['jumlah'] >= MAKS_GAGAL:
+        info['sampai'] = time.time() + KUNCI_DETIK
+        info['jumlah'] = 0
+
+def admin_login():
+    return session.get('admin') is True
+
+def butuh_admin(fn):
+    from functools import wraps
+    @wraps(fn)
+    def bungkus(*a, **kw):
+        if not admin_login():
+            return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 401
+        return fn(*a, **kw)
+    return bungkus
 
 @app.route('/admin-chat', methods=['GET', 'POST'])
 def admin_chat():
+    if not ADMIN_PIN:
+        return render_template('admin_chat.html', login_sukses=False, nonaktif=True), 503
     if request.method == 'POST' and 'login' in request.form:
-        if request.form['pin'] == ADMIN_PIN:
-            resp = make_response(render_template('admin_chat.html', login_sukses=True))
-            resp.set_cookie('admin_chat_login', 'true', max_age=3600)
-            return resp
-        else:
-            return render_template('admin_chat.html', login_sukses=False, error="PIN Salah!")
+        ip = ip_klien()
+        tunggu = sisa_kunci(ip)
+        if tunggu:
+            return render_template('admin_chat.html', login_sukses=False,
+                                   error=f"Terlalu banyak percobaan. Coba lagi dalam {tunggu} detik."), 429
+        pin = request.form.get('pin', '')
+        if hmac.compare_digest(pin.encode(), ADMIN_PIN.encode()):
+            gagal_login.pop(ip, None)
+            session.clear()
+            session['admin'] = True
+            session.permanent = True
+            return render_template('admin_chat.html', login_sukses=True)
+        catat_gagal(ip)
+        return render_template('admin_chat.html', login_sukses=False, error="PIN salah."), 401
+    return render_template('admin_chat.html', login_sukses=admin_login())
 
-    if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("SELECT id, pengirim, isi, waktu FROM pesan ORDER BY id DESC")
-        rows = c.fetchall()
-        conn.close()
-        return render_template('admin_chat.html', login_sukses=True, data_chat=rows)
+@app.route('/admin-keluar', methods=['POST'])
+def admin_keluar():
+    session.clear()
+    return jsonify({'status': 'ok'})
 
-    return render_template('admin_chat.html', login_sukses=False)
+def ukuran_folder(path):
+    total = 0
+    for akar, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(akar, f))
+            except OSError:
+                pass
+    return total
+
+@app.route('/admin/api/ringkasan')
+@butuh_admin
+def admin_api_ringkasan():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    hari_ini = waktu_jakarta()[:10]
+    total = c.execute("SELECT COUNT(*) FROM pesan").fetchone()[0]
+    hari = c.execute("SELECT COUNT(*) FROM pesan WHERE waktu LIKE ?", (hari_ini + '%',)).fetchone()[0]
+    foto = c.execute("SELECT COUNT(*) FROM pesan WHERE tipe = 'gambar'").fetchone()[0]
+    dihapus = c.execute("SELECT COUNT(*) FROM pesan WHERE dihapus = 1").fetchone()[0]
+    diedit = c.execute("SELECT COUNT(*) FROM pesan WHERE diedit = 1").fetchone()[0]
+    per_pengirim = [{'nama': n, 'jumlah': j} for n, j in
+                    c.execute("SELECT pengirim, COUNT(*) FROM pesan GROUP BY pengirim ORDER BY COUNT(*) DESC")]
+    # Belum dibaca oleh siapa: pesan dari pengirim lain yang status_baca = 0
+    belum = [{'dari': n, 'jumlah': j} for n, j in
+             c.execute("SELECT pengirim, COUNT(*) FROM pesan WHERE status_baca = 0 AND dihapus = 0 GROUP BY pengirim")]
+    subs = c.execute("SELECT COUNT(*) FROM push_subscriptions").fetchone()[0]
+    conn.close()
+    try:
+        ukuran_db = os.path.getsize(DB_PATH)
+    except OSError:
+        ukuran_db = 0
+    return jsonify({
+        'total': total, 'hari_ini': hari, 'foto': foto, 'dihapus': dihapus, 'diedit': diedit,
+        'per_pengirim': per_pengirim, 'belum_dibaca': belum, 'jumlah_langganan': subs,
+        'ukuran_db': ukuran_db, 'ukuran_foto': ukuran_folder(UPLOAD_FOLDER),
+    })
+
+@app.route('/admin/api/status')
+@butuh_admin
+def admin_api_status():
+    online = {}
+    for sid, nama in online_users.items():
+        info = online.setdefault(nama, {'nama': nama, 'koneksi': 0, 'chat_terbuka': False})
+        info['koneksi'] += 1
+        if sid in aktif_users:
+            info['chat_terbuka'] = True
+    conn = sqlite3.connect(DB_PATH)
+    subs = conn.execute(
+        "SELECT nama, endpoint, terakhir_daftar, terakhir_push, hasil_push FROM push_subscriptions ORDER BY nama, id"
+    ).fetchall()
+    conn.close()
+    langganan = []
+    for nama, endpoint, daftar, push, hasil in subs:
+        host = endpoint.split('/')[2] if endpoint and endpoint.count('/') >= 2 else '-'
+        langganan.append({'nama': nama, 'layanan': host, 'terakhir_daftar': daftar,
+                          'terakhir_push': push, 'hasil_push': hasil})
+    sekarang = set(online)
+    terakhir = [{'nama': n, 'jam': j} for n, j in last_seen.items() if n not in sekarang]
+    return jsonify({'online': list(online.values()), 'terakhir_dilihat': terakhir, 'langganan': langganan})
+
+@app.route('/admin/api/pesan')
+@butuh_admin
+def admin_api_pesan():
+    q = (request.args.get('q') or '').strip()
+    pengirim = (request.args.get('pengirim') or '').strip()
+    dari = (request.args.get('dari') or '').strip()
+    sampai = (request.args.get('sampai') or '').strip()
+    tipe = (request.args.get('tipe') or '').strip()
+    try:
+        halaman = max(1, int(request.args.get('halaman', 1)))
+    except ValueError:
+        halaman = 1
+    kondisi, param = [], []
+    if q:
+        kondisi.append("isi LIKE ? ESCAPE '\\'")
+        param.append('%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%')
+    if pengirim:
+        kondisi.append("pengirim = ?"); param.append(pengirim)
+    if dari:
+        kondisi.append("waktu >= ?"); param.append(dari)
+    if sampai:
+        kondisi.append("waktu < ?"); param.append(sampai + ' 24')
+    if tipe == 'gambar':
+        kondisi.append("tipe = 'gambar'")
+    elif tipe == 'teks':
+        kondisi.append("tipe = 'teks'")
+    elif tipe == 'dihapus':
+        kondisi.append("dihapus = 1")
+    elif tipe == 'diedit':
+        kondisi.append("diedit = 1")
+    where = (" WHERE " + " AND ".join(kondisi)) if kondisi else ""
+    conn = sqlite3.connect(DB_PATH)
+    total = conn.execute("SELECT COUNT(*) FROM pesan" + where, param).fetchone()[0]
+    baris = conn.execute(
+        "SELECT id, pengirim, isi, waktu, status_baca, tipe, diedit, dihapus FROM pesan" + where +
+        " ORDER BY id DESC LIMIT ? OFFSET ?", param + [JUMLAH_ADMIN, (halaman - 1) * JUMLAH_ADMIN]).fetchall()
+    pengirim_ada = [r[0] for r in conn.execute("SELECT DISTINCT pengirim FROM pesan ORDER BY pengirim")]
+    conn.close()
+    return jsonify({
+        'total': total, 'halaman': halaman, 'per_halaman': JUMLAH_ADMIN,
+        'pengirim': pengirim_ada,
+        'pesan': [{'id': r[0], 'pengirim': r[1], 'isi': r[2], 'waktu': r[3], 'dibaca': bool(r[4]),
+                   'tipe': r[5], 'diedit': bool(r[6]), 'dihapus': bool(r[7])} for r in baris],
+    })
+
+JUMLAH_ADMIN = 25
 
 @app.route('/admin-hapus-chat/<int:id_chat>', methods=['POST'])
+@butuh_admin
 def admin_hapus_chat(id_chat):
-    if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("DELETE FROM pesan WHERE id = ?", (id_chat,))
-        conn.commit()
-        conn.close()
-        return jsonify({'status': 'ok', 'message': 'Pesan berhasil dihapus'})
-    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("DELETE FROM pesan WHERE id = ?", (id_chat,))
+    conn.commit()
+    conn.close()
+    return jsonify({'status': 'ok', 'message': 'Pesan berhasil dihapus'})
 
 @app.route('/admin-hapus-semua-chat', methods=['POST'])
+@butuh_admin
 def admin_hapus_semua_chat():
-    if request.cookies.get('admin_chat_login') == 'true':
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("DELETE FROM pesan")
-        conn.commit()
-        conn.close()
-        return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
-    return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("DELETE FROM pesan")
+    conn.commit()
+    conn.close()
+    return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
 
 # --- UPLOAD GAMBAR ---
 @app.route('/upload-image', methods=['POST'])
@@ -453,9 +650,12 @@ def save_subscription():
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute('''
-            INSERT OR REPLACE INTO push_subscriptions (nama, endpoint, p256dh, auth)
-            VALUES (?, ?, ?, ?)
-        ''', (nama, endpoint, p256dh, auth))
+            INSERT INTO push_subscriptions (nama, endpoint, p256dh, auth, terakhir_daftar)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(endpoint) DO UPDATE SET
+                nama = excluded.nama, p256dh = excluded.p256dh,
+                auth = excluded.auth, terakhir_daftar = excluded.terakhir_daftar
+        ''', (nama, endpoint, p256dh, auth, waktu_jakarta()))
         conn.commit()
         conn.close()
 
