@@ -6,123 +6,269 @@
     <title>Admin - Riwayat Chat</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #e9ecef; margin: 0; padding: 20px; font-size: 14px; }
-        .container { max-width: 800px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #dee2e6; padding-bottom: 15px; margin-bottom: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+
+        .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 2px solid #dee2e6; padding-bottom: 15px; margin-bottom: 20px; }
         h1 { color: #343a40; margin: 0; font-size: 1.5rem; }
-        
+        h2 { color: #343a40; font-size: 1.05rem; margin: 24px 0 10px; }
+
         .pin-box { text-align: center; padding: 40px 0; }
         input[type="password"] { padding: 10px; font-size: 1rem; border: 1px solid #ced4da; border-radius: 4px; width: 200px; margin-bottom: 10px; }
-        .btn { background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
+        .btn { background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; display: inline-block; }
         .btn:hover { background: #0056b3; }
+        .btn-abu { background: #6c757d; }
+        .btn-abu:hover { background: #545b62; }
         .btn-danger { background: #dc3545; }
         .btn-danger:hover { background: #c82333; }
+        .btn:disabled { opacity: .5; cursor: default; }
         .error { color: #dc3545; margin-bottom: 15px; }
 
-        .table-responsive { overflow-x: auto; width: 100%; max-height: 500px; overflow-y: auto;}
+        .kartu-baris { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+        .kartu { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: 10px 12px; }
+        .kartu .angka { font-size: 1.5rem; font-weight: 700; color: #212529; }
+        .kartu .label { color: #6c757d; font-size: 12px; }
+
+        .dua-kolom { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 720px) { .dua-kolom { grid-template-columns: 1fr; } }
+        .titik { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #adb5bd; }
+        .titik.hijau { background: #28a745; }
+        .titik.kuning { background: #ffc107; }
+        .kecil { color: #6c757d; font-size: 12px; }
+        .tag { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; background: #e9ecef; color: #495057; }
+        .tag.ok { background: #d4edda; color: #155724; }
+        .tag.gagal { background: #f8d7da; color: #721c24; }
+
+        .filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        .filter input, .filter select { padding: 7px 9px; border: 1px solid #ced4da; border-radius: 4px; font-size: 13px; }
+        .filter input[type="search"] { flex: 1; min-width: 160px; }
+
+        .table-responsive { overflow-x: auto; width: 100%; }
         table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dee2e6; }
-        th, td { padding: 10px 12px; border: 1px solid #dee2e6; text-align: left; vertical-align: top; }
-        th { background-color: #f8f9fa; color: #495057; font-weight: 600; position: sticky; top: 0; }
+        th, td { padding: 8px 10px; border: 1px solid #dee2e6; text-align: left; vertical-align: top; }
+        th { background-color: #f8f9fa; color: #495057; font-weight: 600; }
         tr:nth-child(even) { background-color: #f9f9f9; }
         tr:hover { background-color: #f1f3f5; }
-        
+        td.isi { word-break: break-word; }
+        td.hapus-tanda { color: #6c757d; font-style: italic; }
+
         .btn-hapus { background: #dc3545; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
         .btn-hapus:hover { background: #c82333; }
-        
-        .footer-info { margin-top: 15px; display: flex; justify-content: space-between; color: #6c757d; font-size: 13px; }
+
+        .footer-info { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; color: #6c757d; font-size: 13px; }
     </style>
 </head>
 <body>
   <div class="container">
-    
+
     {% if not login_sukses %}
       <div class="pin-box">
         <h1 style="border: none; margin-bottom: 20px;">🔒 Akses Admin Chat</h1>
-        {% if error %}<p class="error">{{ error }}</p>{% endif %}
-        <form method="POST">
-          <input type="password" name="pin" placeholder="Masukkan PIN Admin" required>
-          <br>
-          <button type="submit" name="login" value="1" class="btn">Buka Panel Admin</button>
-        </form>
+        {% if nonaktif %}
+          <p class="error">Login admin belum aktif. Pemilik aplikasi perlu mengisi variabel <strong>ADMIN_PIN</strong> di server.</p>
+        {% else %}
+          {% if error %}<p class="error">{{ error }}</p>{% endif %}
+          <form method="POST">
+            <input type="password" name="pin" placeholder="Masukkan PIN Admin" required autocomplete="current-password">
+            <br>
+            <button type="submit" name="login" value="1" class="btn">Buka Panel Admin</button>
+          </form>
+        {% endif %}
       </div>
     {% else %}
       <div class="header">
-        <h1>💬 Riwayat Chat Database</h1>
+        <h1>💬 Panel Admin Chat</h1>
         <div>
-          <a href="/" class="btn" style="background: #6c757d; margin-right: 10px;">Kembali ke Chat</a>
-          <button onclick="hapusSemua()" class="btn btn-danger">Kosongkan Obrolan</button>
+          <a href="/" class="btn btn-abu" style="margin-right: 6px;">Kembali ke Chat</a>
+          <button onclick="hapusSemua()" class="btn btn-danger" style="margin-right: 6px;">Kosongkan Obrolan</button>
+          <button onclick="keluar()" class="btn btn-abu">Keluar</button>
         </div>
       </div>
+
+      <div class="kartu-baris" id="ringkasan"></div>
+
+      <div class="dua-kolom">
+        <div>
+          <h2>Status langsung</h2>
+          <div id="status-langsung" class="kecil">Memuat...</div>
+        </div>
+        <div>
+          <h2>Notifikasi push</h2>
+          <div id="status-push" class="kecil">Memuat...</div>
+        </div>
+      </div>
+
+      <h2>Riwayat pesan</h2>
+      <form class="filter" id="form-filter" onsubmit="cari(event)">
+        <input type="search" id="f-q" placeholder="Cari isi pesan">
+        <select id="f-pengirim"><option value="">Semua pengirim</option></select>
+        <select id="f-tipe">
+          <option value="">Semua jenis</option>
+          <option value="teks">Teks</option>
+          <option value="gambar">Foto</option>
+          <option value="diedit">Diedit</option>
+          <option value="dihapus">Dihapus pengguna</option>
+        </select>
+        <input type="date" id="f-dari" title="Dari tanggal">
+        <input type="date" id="f-sampai" title="Sampai tanggal">
+        <button class="btn" type="submit">Cari</button>
+        <button class="btn btn-abu" type="button" onclick="resetFilter()">Reset</button>
+      </form>
 
       <div class="table-responsive">
         <table>
           <thead>
             <tr>
               <th width="50">ID</th>
-              <th width="100">Waktu</th>
-              <th width="120">Pengirim</th>
+              <th width="120">Waktu</th>
+              <th width="110">Pengirim</th>
               <th>Pesan</th>
-              <th width="80">Aksi</th>
+              <th width="70">Dibaca</th>
+              <th width="70">Aksi</th>
             </tr>
           </thead>
-          <tbody id="tabel-body">
-            {% for row in data_chat %}
-            <tr id="baris-{{ row[0] }}">
-              <td>{{ row[0] }}</td>
-              <td style="font-size: 12px; color: #6c757d;">{{ row[3] }}</td>
-              <td><strong>{{ row[1] }}</strong></td>
-              <td>{{ row[2] }}</td>
-              <td>
-                <button class="btn-hapus" onclick="hapusData('{{ row[0] }}')">Hapus</button>
-              </td>
-            </tr>
-            {% else %}
-            <tr>
-              <td colspan="5" style="text-align: center; padding: 20px; color: #6c757d;">Tidak ada riwayat chat.</td>
-            </tr>
-            {% endfor %}
-          </tbody>
+          <tbody id="tabel-body"></tbody>
         </table>
       </div>
-      
+
       <div class="footer-info">
-        <span>Total Pesan: <strong id="total-data">{{ data_chat|length }}</strong></span>
+        <span id="info-total"></span>
+        <span>
+          <button class="btn btn-abu" id="btn-sebelum" onclick="ganti(-1)">Sebelumnya</button>
+          <span id="info-halaman" style="margin: 0 8px;"></span>
+          <button class="btn btn-abu" id="btn-sesudah" onclick="ganti(1)">Berikutnya</button>
+        </span>
       </div>
     {% endif %}
   </div>
 
+  {% if login_sukses %}
   <script>
+    let halaman = 1, totalHalaman = 1, sudahIsiPengirim = false;
+
+    function esc(t) {
+      const d = document.createElement('div');
+      d.textContent = t == null ? '' : String(t);
+      return d.innerHTML;
+    }
+    function ukuran(b) {
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+      return (b / 1048576).toFixed(1) + ' MB';
+    }
+    async function ambil(url) {
+      const res = await fetch(url, { credentials: 'same-origin' });
+      if (res.status === 401) { location.reload(); throw new Error('sesi habis'); }
+      return res.json();
+    }
+
+    async function muatRingkasan() {
+      const r = await ambil('/admin/api/ringkasan');
+      const belum = r.belum_dibaca.map(b => `${esc(b.jumlah)} dari ${esc(b.dari)}`).join(', ') || '0';
+      const kartu = [
+        [r.total, 'Total pesan'], [r.hari_ini, 'Pesan hari ini'], [r.foto, 'Foto'],
+        [r.diedit, 'Diedit'], [r.dihapus, 'Dihapus pengguna'],
+        [r.jumlah_langganan, 'Perangkat push'],
+        [ukuran(r.ukuran_db), 'Ukuran database'], [ukuran(r.ukuran_foto), 'Ukuran foto'],
+      ].map(([a, l]) => `<div class="kartu"><div class="angka">${esc(a)}</div><div class="label">${l}</div></div>`);
+      const pengirim = r.per_pengirim.map(p => `${esc(p.nama)}: ${esc(p.jumlah)}`).join(' · ') || '-';
+      document.getElementById('ringkasan').innerHTML = kartu.join('') +
+        `<div class="kartu" style="grid-column: 1 / -1;"><div class="label">Per pengirim</div><div>${pengirim}</div>` +
+        `<div class="label" style="margin-top:6px;">Belum dibaca</div><div>${belum}</div></div>`;
+    }
+
+    async function muatStatus() {
+      const s = await ambil('/admin/api/status');
+      let h = '';
+      if (!s.online.length) h += '<div>Tidak ada yang online.</div>';
+      s.online.forEach(o => {
+        const aktif = o.chat_terbuka;
+        h += `<div><span class="titik ${aktif ? 'hijau' : 'kuning'}"></span><strong>${esc(o.nama)}</strong> ` +
+             `${aktif ? 'membuka chat' : 'online, chat tidak dibuka'} <span class="kecil">(${esc(o.koneksi)} koneksi)</span></div>`;
+      });
+      s.terakhir_dilihat.forEach(t => {
+        h += `<div><span class="titik"></span><strong>${esc(t.nama)}</strong> offline, terakhir dilihat ${esc(t.jam)}</div>`;
+      });
+      document.getElementById('status-langsung').innerHTML = h;
+
+      let p = '';
+      if (!s.langganan.length) p = '<div>Belum ada perangkat yang mendaftar push.</div>';
+      s.langganan.forEach(l => {
+        let tag = '<span class="tag">belum pernah dikirim</span>';
+        if (l.hasil_push) tag = `<span class="tag ${l.hasil_push === 'ok' ? 'ok' : 'gagal'}">${esc(l.hasil_push)}</span>`;
+        p += `<div style="margin-bottom:6px;"><strong>${esc(l.nama)}</strong> <span class="kecil">${esc(l.layanan)}</span><br>` +
+             `Daftar: ${esc(l.terakhir_daftar || '-')} · Push terakhir: ${esc(l.terakhir_push || '-')} ${tag}</div>`;
+      });
+      document.getElementById('status-push').innerHTML = p;
+    }
+
+    function parameter() {
+      const q = new URLSearchParams({ halaman });
+      [['q', 'f-q'], ['pengirim', 'f-pengirim'], ['tipe', 'f-tipe'], ['dari', 'f-dari'], ['sampai', 'f-sampai']]
+        .forEach(([k, id]) => { const v = document.getElementById(id).value; if (v) q.set(k, v); });
+      return q;
+    }
+
+    async function muatPesan() {
+      const r = await ambil('/admin/api/pesan?' + parameter());
+      if (!sudahIsiPengirim) {
+        const sel = document.getElementById('f-pengirim');
+        r.pengirim.forEach(n => sel.insertAdjacentHTML('beforeend', `<option value="${esc(n)}">${esc(n)}</option>`));
+        sudahIsiPengirim = true;
+      }
+      totalHalaman = Math.max(1, Math.ceil(r.total / r.per_halaman));
+      const body = document.getElementById('tabel-body');
+      if (!r.pesan.length) {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:#6c757d;">Tidak ada pesan.</td></tr>';
+      } else {
+        body.innerHTML = r.pesan.map(m => {
+          let isi;
+          if (m.dihapus) isi = '<span class="kecil"><em>Pesan ini telah dihapus pengguna</em></span>';
+          else if (m.tipe === 'gambar') isi = `<a href="/static/uploads/${encodeURIComponent(m.isi)}" target="_blank">📷 ${esc(m.isi)}</a>`;
+          else isi = esc(m.isi) + (m.diedit ? ' <span class="tag">diedit</span>' : '');
+          return `<tr id="baris-${m.id}"><td>${m.id}</td><td class="kecil">${esc(m.waktu)}</td>` +
+                 `<td><strong>${esc(m.pengirim)}</strong></td><td class="isi">${isi}</td>` +
+                 `<td>${m.dibaca ? '✓✓' : '✓'}</td>` +
+                 `<td><button class="btn-hapus" onclick="hapusData(${m.id})">Hapus</button></td></tr>`;
+        }).join('');
+      }
+      document.getElementById('info-total').innerHTML = `Ditemukan: <strong>${r.total}</strong> pesan`;
+      document.getElementById('info-halaman').textContent = `Halaman ${halaman} dari ${totalHalaman}`;
+      document.getElementById('btn-sebelum').disabled = halaman <= 1;
+      document.getElementById('btn-sesudah').disabled = halaman >= totalHalaman;
+    }
+
+    function cari(e) { e.preventDefault(); halaman = 1; muatPesan(); }
+    function resetFilter() { document.getElementById('form-filter').reset(); halaman = 1; muatPesan(); }
+    function ganti(d) { halaman = Math.min(Math.max(1, halaman + d), totalHalaman); muatPesan(); }
+
     async function hapusData(id) {
       if (!confirm(`Hapus pesan dengan ID ${id}?`)) return;
       try {
         const res = await fetch(`/admin-hapus-chat/${id}`, { method: 'POST' });
         const data = await res.json();
-        if (data.status === 'ok') {
-          document.getElementById(`baris-${id}`).remove();
-          updateTotal(-1);
-        } else { alert('Gagal: ' + data.message); }
+        if (data.status === 'ok') { muatPesan(); muatRingkasan(); }
+        else { alert('Gagal: ' + data.message); }
       } catch (err) { alert('Error jaringan.'); }
     }
 
     async function hapusSemua() {
-      if (!confirm('⚠️ PERINGATAN! Semua riwayat chat akan dihapus permanen. Lanjutkan?')) return;
+      if (!confirm('PERINGATAN! Semua riwayat chat akan dihapus permanen. Lanjutkan?')) return;
       try {
         const res = await fetch('/admin-hapus-semua-chat', { method: 'POST' });
         const data = await res.json();
-        if (data.status === 'ok') {
-          document.getElementById('tabel-body').innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #6c757d;">Tidak ada riwayat chat.</td></tr>';
-          document.getElementById('total-data').textContent = '0';
-        } else { alert('Gagal: ' + data.message); }
+        if (data.status === 'ok') { halaman = 1; muatPesan(); muatRingkasan(); }
+        else { alert('Gagal: ' + data.message); }
       } catch (err) { alert('Error jaringan.'); }
     }
 
-    function updateTotal(perubahan) {
-      const totalEl = document.getElementById('total-data');
-      if (totalEl) {
-        let total = parseInt(totalEl.textContent) + perubahan;
-        totalEl.textContent = total < 0 ? 0 : total;
-      }
+    async function keluar() {
+      await fetch('/admin-keluar', { method: 'POST' });
+      location.reload();
     }
+
+    muatRingkasan(); muatStatus(); muatPesan();
+    setInterval(() => { muatStatus().catch(() => {}); muatRingkasan().catch(() => {}); }, 10000);
   </script>
+  {% endif %}
 </body>
 </html>
