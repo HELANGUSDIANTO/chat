@@ -27,16 +27,19 @@ self.addEventListener('push', (event) => {
         icon: data.icon || '/static/icon-192.png',
         badge: data.badge || '/static/icon-192.png',
         vibrate: [200, 100, 200],
+        // Satu notifikasi per pengirim: pesan baru menggantikan yang lama (tidak menumpuk)
+        tag: data.tag || 'chat',
+        renotify: true,
         data: { url: data.url || '/' }
     };
-    
+
     event.waitUntil(
         self.registration.showNotification(data.title, options)
-            .then(() => self.registration.getNotifications())
-            .then((list) => {
-                // Badge = jumlah notifikasi yang belum dibuka
+            .then(() => {
+                // Badge = jumlah pesan belum dibaca dari server (tidak turun walau notifikasi digeser)
                 if (self.navigator && 'setAppBadge' in self.navigator) {
-                    return self.navigator.setAppBadge(list.length);
+                    const jumlah = Number.isFinite(data.unread) ? data.unread : 1;
+                    return jumlah > 0 ? self.navigator.setAppBadge(jumlah) : self.navigator.clearAppBadge();
                 }
             })
             .catch((err) => console.log('Badge error:', err))

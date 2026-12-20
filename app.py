@@ -52,15 +52,59 @@ def init_db():
             auth TEXT
         )
     ''')
+    # Migrasi: kolom untuk balas, edit, hapus, dan id klien (anti dobel saat kirim ulang)
+    c.execute("PRAGMA table_info(pesan)")
+    kolom = {row[1] for row in c.fetchall()}
+    if 'balas_id' not in kolom:
+        c.execute("ALTER TABLE pesan ADD COLUMN balas_id INTEGER")
+    if 'diedit' not in kolom:
+        c.execute("ALTER TABLE pesan ADD COLUMN diedit INTEGER DEFAULT 0")
+    if 'dihapus' not in kolom:
+        c.execute("ALTER TABLE pesan ADD COLUMN dihapus INTEGER DEFAULT 0")
+    if 'klien_id' not in kolom:
+        c.execute("ALTER TABLE pesan ADD COLUMN klien_id TEXT")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pesan_klien_id ON pesan(klien_id) WHERE klien_id IS NOT NULL")
     conn.commit()
     conn.close()
 
 init_db()
 
+JUMLAH_PER_HALAMAN = 50
+PESAN_KOLOM = "id, pengirim, isi, waktu, status_baca, tipe, balas_id, diedit, dihapus, klien_id"
+
+def baris_ke_dict(conn, r):
+    """Ubah satu baris tabel pesan menjadi dict untuk dikirim ke klien."""
+    d = {
+        'id': r[0], 'pengirim': r[1], 'isi': '' if r[8] else r[2], 'waktu': r[3],
+        'status_baca': r[4], 'tipe': r[5], 'diedit': r[7], 'dihapus': r[8],
+        'klien_id': r[9], 'balas': None,
+    }
+    if r[6]:
+        b = conn.execute("SELECT id, pengirim, isi, tipe, dihapus FROM pesan WHERE id = ?", (r[6],)).fetchone()
+        if b:
+            d['balas'] = {'id': b[0], 'pengirim': b[1], 'isi': '' if b[4] else b[2], 'tipe': b[3], 'dihapus': b[4]}
+    return d
+
+def ambil_pesan(sebelum_id=None):
+    """Ambil sampai 50 pesan terakhir (atau yang lebih lama dari sebelum_id), urut lama ke baru."""
+    conn = sqlite3.connect(DB_PATH)
+    if sebelum_id:
+        rows = conn.execute(f"SELECT {PESAN_KOLOM} FROM pesan WHERE id < ? ORDER BY id DESC LIMIT ?",
+                            (sebelum_id, JUMLAH_PER_HALAMAN + 1)).fetchall()
+    else:
+        rows = conn.execute(f"SELECT {PESAN_KOLOM} FROM pesan ORDER BY id DESC LIMIT ?",
+                            (JUMLAH_PER_HALAMAN + 1,)).fetchall()
+    ada_lagi = len(rows) > JUMLAH_PER_HALAMAN
+    rows = rows[:JUMLAH_PER_HALAMAN][::-1]
+    hasil = [baris_ke_dict(conn, r) for r in rows]
+    conn.close()
+    return hasil, ada_lagi
+
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='gevent')
 
 # ONLINE USERS
 online_users = {}   # { sid: nama }
+aktif_users = set()  # sid yang sedang membuka chat (layar terlihat & fokus)
 last_seen = {}      # { nama: "HH:MM" }
 # Privasi: siapa yang boleh melihat last seen orang lain
 CAN_VIEW_LAST_SEEN = {"toni"}   # hanya toni yang boleh lihat last seen
@@ -85,23 +129,14 @@ def index():
 # --- CONNECT ---
 @socketio.on('connect')
 def handle_connect():
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    c.execute("SELECT pengirim, isi, waktu, status_baca, tipe FROM pesan ORDER BY id ASC")
-    rows = c.fetchall()
-    conn.close()
-    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3], 'tipe': r[4]} for r in rows]
-    emit('load_history', riwayat)
+    # Riwayat diminta klien lewat 'minta_history' (per halaman)
+    pass
 
 @socketio.on('minta_history')
-def handle_minta_history():
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    c.execute("SELECT pengirim, isi, waktu, status_baca, tipe FROM pesan ORDER BY id ASC")
-    rows = c.fetchall()
-    conn.close()
-    riwayat = [{'pengirim': r[0], 'isi': r[1], 'waktu': r[2], 'status_baca': r[3], 'tipe': r[4]} for r in rows]
-    emit('load_history', riwayat)
+def handle_minta_history(data=None):
+    sebelum_id = (data or {}).get('sebelum_id') if isinstance(data, dict) else None
+    pesan, ada_lagi = ambil_pesan(sebelum_id)
+    emit('load_history', {'pesan': pesan, 'ada_lagi': ada_lagi, 'tambahan': bool(sebelum_id)})
 
 # --- USER ONLINE ---
 @socketio.on('user_online')
@@ -113,18 +148,6 @@ def handle_user_online(data):
     online_users[request.sid] = nama
     print(f"🟢 {nama} ONLINE")
 
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-
-    # Cari pengirim pesan yang belum dibaca (dari orang lain)
-    c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
-    pengirim_list = [row[0] for row in c.fetchall()]
-
-    # Tandai pesan tersebut sebagai sudah dibaca
-    c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
-    conn.commit()
-    conn.close()
-
     # Broadcast status online ke semua
     emit('update_status', {'nama': nama, 'status': 'online'}, broadcast=True)
 
@@ -134,14 +157,41 @@ def handle_user_online(data):
         if nm in CAN_VIEW_LAST_SEEN:
             emit('update_last_seen', last_seen_lawan, to=sid)
 
-    # Kirim sinyal ceklis ke pengirim yang pesannya baru dibaca
+def tandai_dibaca(nama):
+    """Tandai pesan dari orang lain sebagai dibaca oleh `nama`, lalu kabari pengirimnya."""
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT DISTINCT pengirim FROM pesan WHERE pengirim != ? AND status_baca = 0", (nama,))
+    pengirim_list = [row[0] for row in c.fetchall()]
+    c.execute("UPDATE pesan SET status_baca = 1 WHERE pengirim != ? AND status_baca = 0", (nama,))
+    conn.commit()
+    conn.close()
     for pengirim in pengirim_list:
         emit('pesan_telah_dibaca', {'untuk': pengirim}, broadcast=True)
+
+# --- CHAT SEDANG DIBUKA / DITUTUP ---
+@socketio.on('status_aktif')
+def handle_status_aktif(data):
+    nama = online_users.get(request.sid)
+    if not nama:
+        return
+    if data.get('aktif'):
+        aktif_users.add(request.sid)
+        tandai_dibaca(nama)
+    else:
+        aktif_users.discard(request.sid)
+
+@socketio.on('tandai_dibaca')
+def handle_tandai_dibaca():
+    nama = online_users.get(request.sid)
+    if nama and request.sid in aktif_users:
+        tandai_dibaca(nama)
 
 # --- DISCONNECT ---
 @socketio.on('disconnect')
 def handle_disconnect():
     nama = online_users.pop(request.sid, None)
+    aktif_users.discard(request.sid)
     if nama:
         print(f"🔴 {nama} OFFLINE")
         tz_jakarta = pytz.timezone('Asia/Jakarta')
@@ -178,39 +228,84 @@ def handle_minta_status(data):
 @socketio.on('message')
 def handle_message(data):
     tz_jakarta = pytz.timezone('Asia/Jakarta')
-    sekarang = datetime.now(tz_jakarta)
-    waktu_sekarang = sekarang.strftime("%Y-%m-%d %H:%M")
+    waktu_sekarang = datetime.now(tz_jakarta).strftime("%Y-%m-%d %H:%M")
     pengirim = data.get('pengirim')
     isi = data.get('isi')
     tipe = data.get('tipe', 'teks')
+    balas_id = data.get('balas_id')
+    klien_id = data.get('klien_id')
 
-    daftar_online = list(online_users.values())
-    penerima_online = any(nama != pengirim for nama in daftar_online)
-    status_awal = 1 if penerima_online else 0
+    if not pengirim or not isi:
+        return {'status': 'error'}
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca, tipe) VALUES (?, ?, ?, ?, ?)",
-              (pengirim, isi, waktu_sekarang, status_awal, tipe))
+
+    # Kirim ulang dari klien (ack hilang): jangan simpan dua kali
+    if klien_id:
+        ada = c.execute("SELECT id FROM pesan WHERE klien_id = ?", (klien_id,)).fetchone()
+        if ada:
+            conn.close()
+            return {'status': 'ok', 'id': ada[0], 'klien_id': klien_id}
+
+    # Dibaca langsung hanya jika lawan chat sedang membuka chat (bukan sekadar online)
+    penerima_aktif = any(online_users.get(sid) != pengirim for sid in aktif_users if sid in online_users)
+    status_awal = 1 if penerima_aktif else 0
+
+    c.execute("INSERT INTO pesan (pengirim, isi, waktu, status_baca, tipe, balas_id, klien_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              (pengirim, isi, waktu_sekarang, status_awal, tipe, balas_id, klien_id))
+    pesan_id = c.lastrowid
     conn.commit()
+    row = c.execute(f"SELECT {PESAN_KOLOM} FROM pesan WHERE id = ?", (pesan_id,)).fetchone()
+    payload = baris_ke_dict(conn, row)
     conn.close()
 
-    emit('message', {
-        'pengirim': pengirim,
-        'isi': isi,
-        'waktu': waktu_sekarang,
-        'status_baca': status_awal,
-        'tipe': tipe
-    }, broadcast=True)
-        # Kirim push notification ke subscriber lain
-    if tipe == 'teks':
-        kirim_push_ke_semua(pengirim, isi)
-    else:
-        kirim_push_ke_semua(pengirim, "📷 Mengirim foto")
+    emit('message', payload, broadcast=True)
+
+    # Push hanya ke yang tidak sedang membuka chat
+    nama_aktif = {online_users[sid] for sid in aktif_users if sid in online_users}
+    ringkas = isi if tipe == 'teks' else "📷 Mengirim foto"
+    kirim_push_ke_semua(pengirim, ringkas, lewati=nama_aktif)
+    return {'status': 'ok', 'id': pesan_id, 'klien_id': klien_id}
+
+# --- HAPUS PESAN (milik sendiri) ---
+@socketio.on('hapus_pesan')
+def handle_hapus_pesan(data):
+    pesan_id = data.get('id')
+    nama = online_users.get(request.sid)
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute("SELECT pengirim FROM pesan WHERE id = ?", (pesan_id,)).fetchone()
+    if not row or row[0] != nama:
+        conn.close()
+        return {'status': 'error'}
+    conn.execute("UPDATE pesan SET dihapus = 1, isi = '' WHERE id = ?", (pesan_id,))
+    conn.commit()
+    conn.close()
+    emit('pesan_dihapus', {'id': pesan_id}, broadcast=True)
+    return {'status': 'ok'}
+
+# --- EDIT PESAN (teks milik sendiri) ---
+@socketio.on('edit_pesan')
+def handle_edit_pesan(data):
+    pesan_id = data.get('id')
+    isi_baru = (data.get('isi') or '').strip()
+    nama = online_users.get(request.sid)
+    if not isi_baru:
+        return {'status': 'error'}
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute("SELECT pengirim, tipe, dihapus FROM pesan WHERE id = ?", (pesan_id,)).fetchone()
+    if not row or row[0] != nama or row[1] != 'teks' or row[2]:
+        conn.close()
+        return {'status': 'error'}
+    conn.execute("UPDATE pesan SET isi = ?, diedit = 1 WHERE id = ?", (isi_baru, pesan_id))
+    conn.commit()
+    conn.close()
+    emit('pesan_diedit', {'id': pesan_id, 'isi': isi_baru}, broadcast=True)
+    return {'status': 'ok'}
 
 # --- FUNGSI KIRIM PUSH KE SEMUA SUBSCRIBER ---
-def kirim_push_ke_semua(pengirim, isi):
-    """Kirim push notification ke semua subscriber (kecuali pengirim)"""
+def kirim_push_ke_semua(pengirim, isi, lewati=()):
+    """Kirim push ke semua subscriber kecuali pengirim dan yang sedang membuka chat."""
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute(
@@ -218,9 +313,17 @@ def kirim_push_ke_semua(pengirim, isi):
         (pengirim,)
     )
     subs = c.fetchall()
+    belum_dibaca = {}
+    for nama in {s[0] for s in subs}:
+        belum_dibaca[nama] = c.execute(
+            "SELECT COUNT(*) FROM pesan WHERE pengirim != ? AND status_baca = 0 AND dihapus = 0", (nama,)
+        ).fetchone()[0]
     conn.close()
 
     for nama, endpoint, p256dh, auth in subs:
+        if nama in lewati:
+            continue
+        jumlah = belum_dibaca.get(nama, 1) or 1
         try:
             webpush(
                 subscription_info={
@@ -229,9 +332,11 @@ def kirim_push_ke_semua(pengirim, isi):
                 },
                 data=json.dumps({
                     "title": f"Pesan baru dari {pengirim}",
-                    "body": isi,
+                    "body": isi if jumlah <= 1 else f"{jumlah} pesan baru · {isi}",
                     "icon": "/static/icon-192.png",
                     "badge": "/static/icon-192.png",
+                    "tag": f"chat-{pengirim}",
+                    "unread": jumlah,
                     "url": "/"
                 }),
                 vapid_private_key=VAPID_PRIVATE_KEY,
@@ -241,13 +346,15 @@ def kirim_push_ke_semua(pengirim, isi):
         except WebPushException as e:
             print(f"❌ Gagal kirim push ke {nama}: {e}")
             # Hapus subscription yang sudah expired (404/410)
-            if e.response and e.response.status_code in [404, 410]:
+            if e.response is not None and e.response.status_code in [404, 410]:
                 conn = sqlite3.connect(DB_PATH)
                 c = conn.cursor()
                 c.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
                 conn.commit()
                 conn.close()
                 print(f"🗑️ Subscription {nama} dihapus (expired)")
+        except Exception as e:
+            print(f"❌ Error push ke {nama}: {e}")
 
 # --- TYPING ---
 @socketio.on('typing')
@@ -302,11 +409,6 @@ def admin_hapus_semua_chat():
         conn.close()
         return jsonify({'status': 'ok', 'message': 'Semua pesan berhasil dihapus'})
     return jsonify({'status': 'error', 'message': 'Akses ditolak'}), 403
-
-# --- SERVICE WORKER ---
-@app.route('/static/sw.js')
-def serve_sw():
-    return send_from_directory('static', 'sw.js', mimetype='application/javascript')
 
 # --- UPLOAD GAMBAR ---
 @app.route('/upload-image', methods=['POST'])

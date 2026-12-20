@@ -320,6 +320,23 @@
             text-align: right;
         }
 
+        /* --- BALAS / MENU / PAGINASI --- */
+        .quote { border-left: 3px solid #128c7e; background: rgba(0,0,0,0.07); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; font-size: 12px; cursor: pointer; }
+        .quote .q-nama { font-weight: 600; color: #128c7e; font-size: 11px; }
+        .quote .q-isi { opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+        .bubble.dihapus { font-style: italic; opacity: 0.7; }
+        .aksi-btn { background: none; border: none; color: inherit; opacity: 0.5; font-size: 14px; cursor: pointer; padding: 0 2px 0 8px; line-height: 1; }
+        .message-wrap.flash .bubble { outline: 2px solid #128c7e; }
+        #menuPesan { position: fixed; z-index: 10000; background: #fff; color: #303030; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.25); overflow: hidden; min-width: 120px; }
+        #menuPesan button { display: block; width: 100%; padding: 10px 18px; border: none; background: none; text-align: left; font-size: 14px; cursor: pointer; }
+        #menuPesan button:hover { background: #eee; }
+        #balasBar { display: none; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-input); border-top: 1px solid rgba(0,0,0,0.1); border-left: 4px solid #128c7e; position: relative; z-index: 2; }
+        #balasBar .balas-info { flex: 1; min-width: 0; }
+        #balasJudul { font-size: 12px; font-weight: 600; color: #128c7e; }
+        #balasIsi { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); opacity: 0.8; }
+        #balasBatal { border: none; background: none; font-size: 16px; cursor: pointer; color: var(--text-main); }
+        .muat-lama { align-self: center; margin: 6px auto; padding: 6px 14px; border: none; border-radius: 14px; background: rgba(0,0,0,0.35); color: #fff; font-size: 12px; cursor: pointer; }
+
         /* --- MEDIA QUERY HP --- */
         @media (max-width: 400px) {
             .chat-container {
@@ -514,6 +531,11 @@
             <div id="previewList" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
         </div>
 
+        <div id="balasBar">
+            <div class="balas-info"><div id="balasJudul"></div><div id="balasIsi"></div></div>
+            <button id="balasBatal" title="Batal">✕</button>
+        </div>
+
         <div class="input-area">
             <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
             <button class="btn-attach" id="btnAttach" title="Kirim Foto">
@@ -540,12 +562,24 @@
         let onlineUsersJs = {};
 
         // --- KONEKSI ---
+        function chatAktif() {
+            return document.visibilityState === 'visible' && document.hasFocus();
+        }
+        function kirimStatusAktif() {
+            if (myName) socket.emit('status_aktif', { aktif: chatAktif() });
+        }
+        // Dipanggil setiap (re)connect dan setelah login
+        function mulaiSesi() {
+            if (!myName || myName.trim() === "") return;
+            socket.emit('user_online', { nama: myName });
+            socket.emit('minta_status', { nama: myName });
+            socket.emit('minta_history');
+            kirimStatusAktif();
+            kirimPendingSemua();
+        }
         socket.on('connect', () => {
             console.log("✅ BERHASIL TERSAMBUNG KE SERVER RAILWAY!");
-            if (myName && myName.trim() !== "") {
-                socket.emit('user_online', { nama: myName });
-                socket.emit('minta_status', { nama: myName });
-            }
+            mulaiSesi();
         });
         socket.on('connect_error', (err) => {
             console.error("❌ GAGAL TERSAMBUNG:", err.message);
@@ -559,9 +593,7 @@
                 document.getElementById('loginScreen').style.display = 'none';
                 document.getElementById('chatContainer').style.display = 'flex';
 
-                socket.emit('user_online', { nama: myName });
-                socket.emit('minta_status', { nama: myName });
-                socket.emit('minta_history');
+                if (socket.connected) mulaiSesi();
                 if ("Notification" in window) {
                     if (Notification.permission === "granted") {
                         subscribePush();
@@ -608,9 +640,7 @@
                 }).catch(e => console.log("Audio belum diizinkan:", e));
             }
 
-            socket.emit('user_online', { nama: myName });
-            socket.emit('minta_status', { nama: myName });
-            socket.emit('minta_history');
+            mulaiSesi();
 
             document.getElementById('loginScreen').style.display = 'none';
             document.getElementById('chatContainer').style.display = 'flex';
@@ -620,6 +650,7 @@
         function logout() {
             if (confirm("Apakah kamu yakin ingin keluar dari chat?")) {
                 localStorage.removeItem('namaSaya');
+                localStorage.removeItem('pendingChat');
                 myName = "";
                 onlineUsersJs = {};
                 location.reload();
@@ -680,13 +711,33 @@
             return `${hari}/${bulan} ${jam}`;
         }
         
-        // --- TAMPILKAN PESAN ---
-                let lastTanggal = null; // Variabel global untuk melacak tanggal terakhir
+        // --- STATE PESAN ---
+        let pesanList = [];     // pesan dari server (lama -> baru)
+        let adaLagi = false;    // masih ada pesan lebih lama di server
+        let pendingList = [];   // pesan menunggu terkirim (offline / belum dikonfirmasi)
+        let lastTanggal = null;
+        let balasKe = null;     // pesan yang sedang dibalas
+        let editId = null;      // id pesan yang sedang diedit
+        try { pendingList = JSON.parse(localStorage.getItem('pendingChat') || '[]'); } catch (e) { pendingList = []; }
 
-        function tampilkanPesan(data) {
+        function simpanPending() { localStorage.setItem('pendingChat', JSON.stringify(pendingList)); }
+        function idKlien() {
+            return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'k' + Date.now() + Math.random().toString(16).slice(2);
+        }
+        function sekarangStr() {
+            // Zona Jakarta, sama dengan jam yang dipakai server
+            const f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+            return f.format(new Date()); // "YYYY-MM-DD HH:MM"
+        }
+        function ringkasPesan(m) {
+            if (m.dihapus) return 'Pesan ini telah dihapus';
+            return m.tipe === 'gambar' ? '📷 Foto' : m.isi;
+        }
+
+        // --- TAMPILKAN PESAN ---
+        function tampilkanPesan(data, animasi) {
             const tanggalPesan = data.waktu.split(" ")[0]; // "YYYY-MM-DD"
 
-            // Tambahkan date separator jika tanggal berbeda
             if (tanggalPesan !== lastTanggal) {
                 const separator = document.createElement('div');
                 separator.className = 'date-separator';
@@ -698,6 +749,8 @@
             const isMe = (data.pengirim === myName);
             const wrap = document.createElement('div');
             wrap.className = `message-wrap ${isMe ? 'me' : 'you'}`;
+            if (data.id) wrap.dataset.id = data.id;
+            if (!animasi) wrap.style.animation = 'none';
 
             if (!isMe) {
                 const nameEl = document.createElement('div');
@@ -709,25 +762,51 @@
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
 
-            if (data.tipe === 'gambar') {
-                bubble.classList.add('image-only');
+            if (data.balas) {
+                const q = document.createElement('div');
+                q.className = 'quote';
+                const qn = document.createElement('div');
+                qn.className = 'q-nama';
+                qn.textContent = data.balas.pengirim === myName ? 'Kamu' : data.balas.pengirim;
+                const qi = document.createElement('div');
+                qi.className = 'q-isi';
+                qi.textContent = ringkasPesan(data.balas);
+                q.appendChild(qn);
+                q.appendChild(qi);
+                q.onclick = () => {
+                    const target = chatBox.querySelector(`.message-wrap[data-id="${data.balas.id}"]`);
+                    if (!target) return;
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    target.classList.add('flash');
+                    setTimeout(() => target.classList.remove('flash'), 1200);
+                };
+                bubble.appendChild(q);
+            }
+
+            if (data.dihapus) {
+                bubble.classList.add('dihapus');
+                bubble.appendChild(document.createTextNode('🚫 Pesan ini telah dihapus'));
+            } else if (data.tipe === 'gambar') {
+                if (!data.balas) bubble.classList.add('image-only');
                 const img = document.createElement('img');
                 img.src = `/static/uploads/${data.isi}`;
                 img.className = 'chat-image';
                 img.onclick = () => window.open(img.src, '_blank');
                 bubble.appendChild(img);
             } else {
-                bubble.textContent = data.isi;
+                bubble.appendChild(document.createTextNode(data.isi));
             }
 
             const time = document.createElement('div');
             time.className = 'time-stamp';
-            time.textContent = formatBubbleTime(data.waktu);
+            time.appendChild(document.createTextNode((data.diedit && !data.dihapus ? 'diedit · ' : '') + formatBubbleTime(data.waktu)));
 
             if (isMe) {
                 const checkSpan = document.createElement('span');
                 checkSpan.className = 'check-icon';
-                if (data.status_baca === 1) {
+                if (data.pending) {
+                    checkSpan.textContent = '🕓';
+                } else if (data.status_baca === 1) {
                     checkSpan.classList.add('read');
                     checkSpan.textContent = '✓✓';
                 } else {
@@ -736,46 +815,192 @@
                 time.appendChild(checkSpan);
             }
 
+            if (data.id && !data.dihapus && !data.pending) {
+                const aksi = document.createElement('button');
+                aksi.className = 'aksi-btn';
+                aksi.textContent = '⋮';
+                aksi.title = 'Menu pesan';
+                aksi.onclick = (ev) => bukaMenu(ev, data);
+                time.appendChild(aksi);
+            }
+
             bubble.appendChild(time);
             wrap.appendChild(bubble);
             chatBox.appendChild(wrap);
-            chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
         }
 
-        // --- HISTORY ---
-        socket.on('load_history', function(riwayat) {
+        // Gambar ulang semua pesan (aman untuk ratusan pesan) dengan posisi scroll terjaga
+        function renderSemua(opts) {
+            opts = opts || {};
+            const prevH = chatBox.scrollHeight, prevTop = chatBox.scrollTop;
+            const dekatBawah = prevH - prevTop - chatBox.clientHeight < 80;
             chatBox.innerHTML = '';
-            riwayat.forEach(pesan => tampilkanPesan(pesan));
+            lastTanggal = null;
+
+            if (adaLagi) {
+                const btn = document.createElement('button');
+                btn.className = 'muat-lama';
+                btn.textContent = 'Muat pesan sebelumnya';
+                btn.onclick = () => {
+                    if (pesanList.length) socket.emit('minta_history', { sebelum_id: pesanList[0].id });
+                };
+                chatBox.appendChild(btn);
+            }
+            pesanList.forEach(m => tampilkanPesan(m, opts.animasiId && m.id === opts.animasiId));
+            pendingList.filter(p => p.pengirim === myName)
+                       .forEach(p => tampilkanPesan(p, opts.animasiKlien === p.klien_id));
+
+            if (opts.dariAtas) chatBox.scrollTop = chatBox.scrollHeight - prevH + prevTop;
+            else if (opts.bawah || dekatBawah) chatBox.scrollTop = chatBox.scrollHeight;
+            else chatBox.scrollTop = prevTop;
+        }
+
+        // --- HISTORY (per halaman) ---
+        socket.on('load_history', function(d) {
+            const baru = Array.isArray(d) ? d : (d.pesan || []);
+            adaLagi = !Array.isArray(d) && !!d.ada_lagi;
+            if (d.tambahan) {
+                const sudah = new Set(pesanList.map(m => m.id));
+                pesanList = baru.filter(m => !sudah.has(m.id)).concat(pesanList);
+                renderSemua({ dariAtas: true });
+            } else {
+                pesanList = baru;
+                pendingList = pendingList.filter(p => !pesanList.some(m => m.klien_id === p.klien_id));
+                simpanPending();
+                renderSemua({ bawah: true });
+            }
         });
 
         // --- PESAN BARU ---
         socket.on('message', function(data) {
-            tampilkanPesan(data);
+            pendingList = pendingList.filter(p => p.klien_id !== data.klien_id);
+            simpanPending();
+            if (!pesanList.some(m => m.id === data.id)) pesanList.push(data);
+            renderSemua({ bawah: true, animasiId: data.id });
 
             if (data.pengirim !== myName) {
                 const audioNotif = document.getElementById('notifSound');
                 if (audioNotif) audioNotif.play().catch(e => console.log("Audio diblokir"));
-
-                unreadCount++;
-                if ('setAppBadge' in navigator) {
-                    navigator.setAppBadge(unreadCount).catch(err => console.log("Badge error:", err));
-                }
-
-                if (Notification.permission === "granted") {
-                    new Notification(`Pesan baru dari ${data.pengirim}`, { body: data.isi });
-                }
+                // Sedang dibuka: langsung dibaca. Kalau tidak, notifikasi + badge datang lewat push dari server.
+                if (chatAktif()) socket.emit('tandai_dibaca');
             }
         });
 
         // --- CEKLIS DIBACA ---
         socket.on('pesan_telah_dibaca', function(data) {
             if (data.untuk === myName) {
-                document.querySelectorAll('.check-icon:not(.read)').forEach(el => {
-                    el.classList.add('read');
-                    el.textContent = '✓✓';
-                });
+                pesanList.forEach(m => { if (m.pengirim === myName) m.status_baca = 1; });
+                renderSemua();
             }
         });
+
+        // --- PESAN DIHAPUS / DIEDIT ---
+        socket.on('pesan_dihapus', function(d) {
+            pesanList.forEach(m => {
+                if (m.id === d.id) { m.dihapus = 1; m.isi = ''; }
+                if (m.balas && m.balas.id === d.id) { m.balas.dihapus = 1; m.balas.isi = ''; }
+            });
+            renderSemua();
+        });
+        socket.on('pesan_diedit', function(d) {
+            pesanList.forEach(m => {
+                if (m.id === d.id) { m.isi = d.isi; m.diedit = 1; }
+                if (m.balas && m.balas.id === d.id) m.balas.isi = d.isi;
+            });
+            renderSemua();
+        });
+
+        // --- KIRIM (dengan antrean: aman saat koneksi putus) ---
+        function kirimKeServer(p) {
+            socket.emit('message', {
+                pengirim: p.pengirim, isi: p.isi, tipe: p.tipe,
+                balas_id: p.balas_id || null, klien_id: p.klien_id
+            }, function(res) {
+                if (!res) return;
+                pendingList = pendingList.filter(x => x.klien_id !== p.klien_id);
+                simpanPending();
+                if (res.status === 'ok' && res.id && !pesanList.some(m => m.id === res.id)) {
+                    socket.emit('minta_history'); // siaran terlewat saat putus: ambil ulang
+                } else {
+                    renderSemua();
+                }
+            });
+        }
+        function kirimPendingSemua() {
+            pendingList.filter(p => p.pengirim === myName).forEach(kirimKeServer);
+        }
+        function antrekanPesan(isi, tipe) {
+            const p = {
+                klien_id: idKlien(), pengirim: myName, isi: isi, tipe: tipe, waktu: sekarangStr(),
+                balas_id: balasKe ? balasKe.id : null,
+                balas: balasKe ? { id: balasKe.id, pengirim: balasKe.pengirim, isi: balasKe.isi, tipe: balasKe.tipe, dihapus: 0 } : null,
+                pending: true, status_baca: 0
+            };
+            pendingList.push(p);
+            simpanPending();
+            renderSemua({ bawah: true, animasiKlien: p.klien_id });
+            if (socket.connected) kirimKeServer(p);
+            batalBalas();
+        }
+
+        // --- BALAS / EDIT / HAPUS ---
+        function tampilBar(judul, isi) {
+            document.getElementById('balasJudul').textContent = judul;
+            document.getElementById('balasIsi').textContent = isi;
+            document.getElementById('balasBar').style.display = 'flex';
+            document.getElementById('messageInput').focus();
+        }
+        function batalBalas() {
+            const sedangEdit = !!editId;
+            balasKe = null;
+            editId = null;
+            document.getElementById('balasBar').style.display = 'none';
+            if (sedangEdit) document.getElementById('messageInput').value = '';
+        }
+        function mulaiBalas(m) {
+            editId = null;
+            balasKe = { id: m.id, pengirim: m.pengirim, isi: m.isi, tipe: m.tipe };
+            tampilBar('Membalas ' + (m.pengirim === myName ? 'dirimu' : m.pengirim), ringkasPesan(m));
+        }
+        function mulaiEdit(m) {
+            balasKe = null;
+            editId = m.id;
+            document.getElementById('messageInput').value = m.isi;
+            tampilBar('Mengedit pesan', m.isi);
+        }
+        document.getElementById('balasBatal').addEventListener('click', batalBalas);
+
+        function tutupMenu() {
+            const m = document.getElementById('menuPesan');
+            if (m) m.remove();
+        }
+        function bukaMenu(ev, m) {
+            ev.stopPropagation();
+            tutupMenu();
+            const isMe = m.pengirim === myName;
+            const menu = document.createElement('div');
+            menu.id = 'menuPesan';
+            const item = (label, fn) => {
+                const b = document.createElement('button');
+                b.textContent = label;
+                b.onclick = fn;
+                menu.appendChild(b);
+            };
+            item('Balas', () => mulaiBalas(m));
+            if (isMe && m.tipe === 'teks') item('Edit', () => mulaiEdit(m));
+            if (isMe) item('Hapus', () => {
+                if (confirm('Hapus pesan ini untuk semua orang?')) {
+                    socket.emit('hapus_pesan', { id: m.id }, res => {
+                        if (!res || res.status !== 'ok') alert('Gagal menghapus pesan');
+                    });
+                }
+            });
+            document.body.appendChild(menu);
+            const r = ev.target.getBoundingClientRect();
+            menu.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+            menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+        }
+        document.addEventListener('click', tutupMenu);
 
         // --- TYPING ---
         let typingTimer;
@@ -792,16 +1017,6 @@
             typingIndicator.style.display = 'none';
         });
 
-        // --- KIRIM PESAN ---
-        function kirimPesan() {
-            const input = document.getElementById('messageInput');
-            const pesan = input.value.trim();
-            if (pesan !== "") {
-                socket.send({ pengirim: myName, isi: pesan });
-                input.value = '';
-                socket.emit('stop_typing');
-            }
-        }
         window.addEventListener('load', () => {
             const btn = document.getElementById('btnKirim');
             if (btn) btn.addEventListener('click', kirimPesan);
@@ -813,20 +1028,18 @@
             }
         });
 
-        // --- FOCUS WINDOW ---
-        window.addEventListener('focus', () => {
-            unreadCount = 0;
-            if ('clearAppBadge' in navigator) {
+        // --- CHAT AKTIF / TIDAK (menentukan centang dibaca, badge, dan push) ---
+        function saatAktifBerubah() {
+            kirimStatusAktif();
+            if (chatAktif() && 'clearAppBadge' in navigator) {
                 navigator.clearAppBadge().catch(err => console.log(err));
             }
-        });
+        }
+        document.addEventListener('visibilitychange', saatAktifBerubah);
+        window.addEventListener('focus', saatAktifBerubah);
+        window.addEventListener('blur', saatAktifBerubah);
 
-        // --- KIRIM FOTO ---
-        document.getElementById('btnAttach').addEventListener('click', () => {
-            document.getElementById('fileInput').click();
-        });
-              
-                // --- KIRIM FOTO (MULTIPLE + PREVIEW) ---
+        // --- KIRIM FOTO (MULTIPLE + PREVIEW) ---
         let fileAntrean = [];
 
         document.getElementById('btnAttach').addEventListener('click', () => {
@@ -898,9 +1111,20 @@
             });
         }
 
-        // Modifikasi kirimPesan agar mengirim foto dulu kalau ada antrean
+        // Kirim pesan: foto dulu kalau ada antrean, lalu teks. Dalam mode edit, simpan perubahan.
         async function kirimPesan() {
-            // Jika ada foto di antrean, kirim foto dulu
+            const input = document.getElementById('messageInput');
+
+            if (editId) {
+                const isiBaru = input.value.trim();
+                if (isiBaru === "") return;
+                socket.emit('edit_pesan', { id: editId, isi: isiBaru }, res => {
+                    if (!res || res.status !== 'ok') alert('Gagal mengedit pesan');
+                });
+                batalBalas();
+                return;
+            }
+
             if (fileAntrean.length > 0) {
                 const btn = document.getElementById('btnKirim');
                 btn.disabled = true;
@@ -913,7 +1137,7 @@
                         const res = await fetch('/upload-image', { method: 'POST', body: formData });
                         const data = await res.json();
                         if (data.status === 'ok') {
-                            socket.send({ pengirim: myName, isi: data.filename, tipe: 'gambar' });
+                            antrekanPesan(data.filename, 'gambar');
                         } else {
                             alert('Gagal upload: ' + data.message);
                         }
@@ -923,23 +1147,20 @@
                     }
                 }
 
-                // Reset antrean
                 fileAntrean = [];
                 renderPreview();
                 btn.disabled = false;
                 return;
             }
 
-            // Jika tidak ada foto, kirim teks biasa
-            const input = document.getElementById('messageInput');
             const pesan = input.value.trim();
             if (pesan !== "") {
-                socket.send({ pengirim: myName, isi: pesan });
+                antrekanPesan(pesan, 'teks');
                 input.value = '';
                 socket.emit('stop_typing');
             }
         }
-        
+
         // --- STATUS ONLINE / LAST SEEN ---
         socket.on('update_status', function(data) {
             if (data.nama === myName) return;
