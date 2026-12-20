@@ -250,6 +250,24 @@
             align-items: center;
         }
         .btn-attach:hover { transform: scale(1.1); }
+        #callOverlay { display: none; position: fixed; inset: 0; z-index: 9999; background: linear-gradient(160deg, #075e54, #128c7e); color: #fff; flex-direction: column; align-items: center; justify-content: space-between; padding: 12vh 24px 10vh; text-align: center; }
+        #callOverlay .call-avatar { width: 96px; height: 96px; border-radius: 50%; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; font-size: 44px; margin: 0 auto 18px; }
+        #callOverlay .call-nama { font-size: 26px; font-weight: 600; }
+        #callOverlay .call-status { margin-top: 8px; opacity: .85; font-size: 15px; }
+        #callOverlay .call-tombol { display: flex; gap: 28px; justify-content: center; align-items: center; }
+        #callOverlay .call-tombol button { width: 64px; height: 64px; border-radius: 50%; border: none; font-size: 26px; cursor: pointer; color: #fff; }
+        #callTerima { background: #25d366; }
+        #callAkhiri, #callTolak { background: #e53935; }
+        #callMute { background: rgba(255,255,255,.25); }
+        #callMute.aktif { background: #fff; color: #075e54; }
+        #rekamBar { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bg-input); border-top: 1px solid rgba(0,0,0,0.1); position: relative; z-index: 2; }
+        #rekamBar .titik-rekam { width: 10px; height: 10px; border-radius: 50%; background: #dc3545; animation: kedip 1s infinite; }
+        @keyframes kedip { 50% { opacity: .2; } }
+        #rekamBar #rekamWaktu { flex: 1; font-variant-numeric: tabular-nums; }
+        #rekamBar button { border: none; border-radius: 16px; padding: 6px 14px; cursor: pointer; font-weight: bold; }
+        #rekamBatal { background: #e9ecef; color: #495057; }
+        #rekamKirim { background: #128c7e; color: #fff; }
+        .bubble audio.suara { width: 220px; max-width: 100%; height: 36px; display: block; }
 
         /* --- BUBBLE PESAN --- */
         .message-wrap {
@@ -521,6 +539,7 @@
                 <div class="header-title"> Fake WhatsApp </div>
                 <div id="lastSeenStatus" style="font-size: 11px; font-weight: normal; opacity: 0.9;">offline</div>
             </div>
+            <button class="btn-theme" id="btnTelepon" onclick="mulaiTelepon()" title="Telepon suara">📞</button>
             <button class="btn-theme" onclick="logout()" title="Keluar">🚪</button>
         </div>
 
@@ -536,16 +555,36 @@
             <button id="balasBatal" title="Batal">✕</button>
         </div>
 
+        <div id="rekamBar">
+            <span class="titik-rekam"></span>
+            <span id="rekamWaktu">0:00</span>
+            <button id="rekamBatal" type="button">Batal</button>
+            <button id="rekamKirim" type="button">Kirim</button>
+        </div>
+
         <div class="input-area">
             <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
             <button class="btn-attach" id="btnAttach" title="Kirim Foto">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></svg>
             </button>
             <input type="text" id="messageInput" placeholder="Ketik pesan sayang..." autocomplete="off">
+            <button class="btn-attach" id="btnMic" title="Rekam pesan suara">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72h-1.7z"/></svg>
+            </button>
             <button class="btn-send" id="btnKirim">
                 <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
             </button>
         </div>
+    </div>
+
+    <div id="callOverlay">
+        <div>
+            <div class="call-avatar">👤</div>
+            <div class="call-nama" id="callNama"></div>
+            <div class="call-status" id="callStatus"></div>
+        </div>
+        <div class="call-tombol" id="callTombol"></div>
+        <audio id="remoteAudio" autoplay playsinline></audio>
     </div>
 
     <audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3"></audio>
@@ -731,6 +770,7 @@
         }
         function ringkasPesan(m) {
             if (m.dihapus) return 'Pesan ini telah dihapus';
+            if (m.tipe === 'suara') return '🎤 Pesan suara';
             return m.tipe === 'gambar' ? '📷 Foto' : m.isi;
         }
 
@@ -786,6 +826,13 @@
             if (data.dihapus) {
                 bubble.classList.add('dihapus');
                 bubble.appendChild(document.createTextNode('🚫 Pesan ini telah dihapus'));
+            } else if (data.tipe === 'suara') {
+                const au = document.createElement('audio');
+                au.className = 'suara';
+                au.controls = true;
+                au.preload = 'metadata';
+                au.src = `/static/uploads/${data.isi}`;
+                bubble.appendChild(au);
             } else if (data.tipe === 'gambar') {
                 if (!data.balas) bubble.classList.add('image-only');
                 const img = document.createElement('img');
@@ -1160,6 +1207,266 @@
                 socket.emit('stop_typing');
             }
         }
+
+        // --- PESAN SUARA ---
+        let perekam = null, potongan = [], timerRekam = null, mulaiRekam = 0, batalkanRekam = false;
+        const rekamBar = document.getElementById('rekamBar');
+        const MAKS_REKAM = 5 * 60;
+
+        function formatDurasi(d) { return Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0'); }
+
+        function tutupRekamBar() {
+            clearInterval(timerRekam);
+            rekamBar.style.display = 'none';
+            document.getElementById('btnMic').disabled = false;
+        }
+
+        async function mulaiRekamSuara() {
+            if (!navigator.mediaDevices || !window.MediaRecorder) {
+                alert('Browser ini belum mendukung rekam suara.');
+                return;
+            }
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (e) {
+                alert('Izin mikrofon ditolak. Aktifkan izin mikrofon untuk situs ini.');
+                return;
+            }
+            const pilihan = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+            const mime = pilihan.find(t => MediaRecorder.isTypeSupported(t)) || '';
+            perekam = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+            potongan = []; batalkanRekam = false;
+            perekam.ondataavailable = e => { if (e.data.size) potongan.push(e.data); };
+            perekam.onstop = async () => {
+                stream.getTracks().forEach(t => t.stop());
+                const durasi = Math.round((Date.now() - mulaiRekam) / 1000);
+                tutupRekamBar();
+                if (batalkanRekam || durasi < 1 || !potongan.length) return;
+                const jenis = (perekam.mimeType || mime || 'audio/webm').split(';')[0];
+                const ext = jenis.includes('mp4') ? 'm4a' : jenis.includes('ogg') ? 'ogg' : 'webm';
+                const fd = new FormData();
+                fd.append('file', new Blob(potongan, { type: jenis }), 'suara.' + ext);
+                try {
+                    const res = await fetch('/upload-audio', { method: 'POST', body: fd });
+                    const data = await res.json();
+                    if (data.status === 'ok') antrekanPesan(data.filename, 'suara');
+                    else alert('Gagal mengirim suara: ' + data.message);
+                } catch (e) { alert('Gagal mengirim suara. Cek koneksi lalu coba lagi.'); }
+            };
+            perekam.start();
+            mulaiRekam = Date.now();
+            document.getElementById('btnMic').disabled = true;
+            rekamBar.style.display = 'flex';
+            document.getElementById('rekamWaktu').textContent = '0:00';
+            timerRekam = setInterval(() => {
+                const d = Math.round((Date.now() - mulaiRekam) / 1000);
+                document.getElementById('rekamWaktu').textContent = formatDurasi(d);
+                if (d >= MAKS_REKAM) selesaiRekam(false);
+            }, 250);
+        }
+        function selesaiRekam(batal) {
+            if (!perekam || perekam.state === 'inactive') return;
+            batalkanRekam = batal;
+            perekam.stop();
+        }
+        document.getElementById('btnMic').addEventListener('click', mulaiRekamSuara);
+        document.getElementById('rekamBatal').addEventListener('click', () => selesaiRekam(true));
+        document.getElementById('rekamKirim').addEventListener('click', () => selesaiRekam(false));
+
+        // --- TELEPON SUARA (WebRTC, signaling lewat socket) ---
+        let pc = null, streamLokal = null, statusCall = 'idle', timerCall = null, nadaCall = null, ctxNada = null;
+        let antreanIce = [], iceServers = null, mute = false, namaLawanCall = '';
+        const callOverlay = document.getElementById('callOverlay');
+
+        async function ambilIce() {
+            if (!iceServers) {
+                try { iceServers = (await (await fetch('/ice-config')).json()).iceServers; }
+                catch (e) { iceServers = [{ urls: 'stun:stun.l.google.com:19302' }]; }
+            }
+            return iceServers;
+        }
+
+        function nadaMulai(jenis) {
+            nadaStop();
+            try {
+                ctxNada = ctxNada || new (window.AudioContext || window.webkitAudioContext)();
+                if (ctxNada.state === 'suspended') ctxNada.resume();
+            } catch (e) { return; }
+            const bunyi = () => {
+                const o = ctxNada.createOscillator(), g = ctxNada.createGain();
+                o.frequency.value = jenis === 'masuk' ? 520 : 440;
+                g.gain.value = 0.15;
+                o.connect(g); g.connect(ctxNada.destination);
+                o.start(); o.stop(ctxNada.currentTime + (jenis === 'masuk' ? 0.8 : 1.0));
+                if (jenis === 'masuk' && navigator.vibrate) navigator.vibrate([400, 200, 400]);
+            };
+            bunyi();
+            nadaCall = setInterval(bunyi, jenis === 'masuk' ? 2000 : 3000);
+        }
+        function nadaStop() { clearInterval(nadaCall); nadaCall = null; if (navigator.vibrate) navigator.vibrate(0); }
+
+        function tampilCall(nama, teks, tombol) {
+            document.getElementById('callNama').textContent = nama;
+            document.getElementById('callStatus').textContent = teks;
+            const t = document.getElementById('callTombol');
+            t.innerHTML = '';
+            tombol.forEach(([id, ikon, fn, judul]) => {
+                const b = document.createElement('button');
+                b.id = id; b.textContent = ikon; b.title = judul; b.onclick = fn;
+                t.appendChild(b);
+            });
+            callOverlay.style.display = 'flex';
+        }
+        function setStatusCall(teks) { document.getElementById('callStatus').textContent = teks; }
+
+        function bersihkanCall() {
+            clearInterval(timerCall); timerCall = null;
+            nadaStop();
+            if (pc) { pc.onicecandidate = pc.ontrack = pc.onconnectionstatechange = null; pc.close(); pc = null; }
+            if (streamLokal) { streamLokal.getTracks().forEach(t => t.stop()); streamLokal = null; }
+            document.getElementById('remoteAudio').srcObject = null;
+            antreanIce = []; mute = false;
+        }
+        function akhiriLokal(teks) {
+            bersihkanCall();
+            statusCall = 'idle';
+            if (teks) {
+                setStatusCall(teks);
+                document.getElementById('callTombol').innerHTML = '';
+                setTimeout(() => { if (statusCall === 'idle') callOverlay.style.display = 'none'; }, 1500);
+            } else {
+                callOverlay.style.display = 'none';
+            }
+        }
+
+        async function dapatkanMic() {
+            if (!navigator.mediaDevices || !window.RTCPeerConnection) { alert('Browser ini belum mendukung telepon.'); return null; }
+            try {
+                return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+            } catch (e) {
+                alert('Izin mikrofon ditolak. Aktifkan izin mikrofon untuk situs ini.');
+                return null;
+            }
+        }
+
+        async function buatPC() {
+            pc = new RTCPeerConnection({ iceServers: await ambilIce() });
+            streamLokal.getTracks().forEach(t => pc.addTrack(t, streamLokal));
+            pc.onicecandidate = e => { if (e.candidate) socket.emit('call_signal', { ice: e.candidate }); };
+            pc.ontrack = e => {
+                const a = document.getElementById('remoteAudio');
+                a.srcObject = e.streams[0];
+                a.play().catch(() => {});
+            };
+            pc.onconnectionstatechange = () => {
+                if (!pc) return;
+                if (pc.connectionState === 'connected' && statusCall !== 'aktif') {
+                    statusCall = 'aktif';
+                    nadaStop();
+                    const mulai = Date.now();
+                    tampilCall(namaLawanCall, '0:00', [
+                        ['callMute', '🎤', toggleMute, 'Bisukan'],
+                        ['callAkhiri', '📵', akhiriTelepon, 'Akhiri']]);
+                    timerCall = setInterval(() => {
+                        const d = Math.round((Date.now() - mulai) / 1000);
+                        setStatusCall(Math.floor(d / 60) + ':' + String(d % 60).padStart(2, '0'));
+                    }, 500);
+                } else if (pc.connectionState === 'failed') {
+                    socket.emit('call_end');
+                    akhiriLokal('Koneksi gagal. Coba lagi, atau jaringan salah satu HP memblokir sambungan langsung.');
+                }
+            };
+        }
+
+        function toggleMute() {
+            mute = !mute;
+            if (streamLokal) streamLokal.getAudioTracks().forEach(t => t.enabled = !mute);
+            const b = document.getElementById('callMute');
+            if (b) { b.classList.toggle('aktif', mute); b.textContent = mute ? '🔇' : '🎤'; }
+        }
+
+        async function mulaiTelepon() {
+            if (statusCall !== 'idle') return;
+            if (!socket.connected) { alert('Belum tersambung ke server.'); return; }
+            streamLokal = await dapatkanMic();
+            if (!streamLokal) return;
+            statusCall = 'memanggil';
+            namaLawanCall = 'Memanggil...';
+            socket.emit('call_invite', {}, res => {
+                if (!res || res.status !== 'ok') {
+                    akhiriLokal(res && res.status === 'sibuk' ? 'Sedang ada panggilan lain.' : 'Gagal memanggil.');
+                }
+            });
+            tampilCall('Memanggil', 'Berdering...', [['callAkhiri', '📵', akhiriTelepon, 'Batalkan']]);
+            nadaMulai('keluar');
+        }
+
+        function akhiriTelepon() {
+            socket.emit('call_end');
+            akhiriLokal('Panggilan selesai');
+        }
+
+        socket.on('call_incoming', d => {
+            if (statusCall !== 'idle') return;
+            statusCall = 'masuk';
+            namaLawanCall = d.dari;
+            tampilCall(d.dari, 'Panggilan suara masuk...', [
+                ['callTolak', '📵', () => { socket.emit('call_reject'); akhiriLokal(); }, 'Tolak'],
+                ['callTerima', '📞', terimaTelepon, 'Terima']]);
+            nadaMulai('masuk');
+        });
+
+        async function terimaTelepon() {
+            nadaStop();
+            streamLokal = await dapatkanMic();
+            if (!streamLokal) { socket.emit('call_reject'); akhiriLokal(); return; }
+            statusCall = 'menghubungkan';
+            setStatusCall('Menghubungkan...');
+            document.getElementById('callTombol').innerHTML = '';
+            await buatPC();
+            socket.emit('call_accept', {}, res => {
+                if (!res || res.status !== 'ok') akhiriLokal('Panggilan sudah berakhir.');
+            });
+        }
+
+        socket.on('call_accepted', async () => {
+            if (statusCall !== 'memanggil') return;
+            statusCall = 'menghubungkan';
+            nadaStop();
+            setStatusCall('Menghubungkan...');
+            await buatPC();
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            socket.emit('call_signal', { sdp: pc.localDescription });
+        });
+
+        socket.on('call_signal', async d => {
+            if (!pc) return;
+            try {
+                if (d.sdp) {
+                    await pc.setRemoteDescription(d.sdp);
+                    if (d.sdp.type === 'offer') {
+                        const answer = await pc.createAnswer();
+                        await pc.setLocalDescription(answer);
+                        socket.emit('call_signal', { sdp: pc.localDescription });
+                    }
+                    for (const c of antreanIce) await pc.addIceCandidate(c);
+                    antreanIce = [];
+                } else if (d.ice) {
+                    if (pc.remoteDescription) await pc.addIceCandidate(d.ice);
+                    else antreanIce.push(d.ice);
+                }
+            } catch (e) { console.error('signal', e); }
+        });
+
+        socket.on('call_ended', d => {
+            if (statusCall === 'idle') return;
+            const teks = { ditolak: 'Panggilan ditolak', tidak_dijawab: 'Tidak dijawab', terputus: 'Koneksi terputus', selesai: 'Panggilan selesai' }[d.alasan] || 'Panggilan berakhir';
+            akhiriLokal(teks);
+        });
+        socket.on('call_taken', () => akhiriLokal());
+        socket.on('disconnect', () => { if (statusCall !== 'idle') akhiriLokal('Koneksi ke server terputus'); });
 
         // --- STATUS ONLINE / LAST SEEN ---
         socket.on('update_status', function(data) {

@@ -105,6 +105,7 @@
           <option value="">Semua jenis</option>
           <option value="teks">Teks</option>
           <option value="gambar">Foto</option>
+          <option value="suara">Pesan suara</option>
           <option value="diedit">Diedit</option>
           <option value="dihapus">Dihapus pengguna</option>
         </select>
@@ -165,7 +166,7 @@
       const r = await ambil('/admin/api/ringkasan');
       const belum = r.belum_dibaca.map(b => `${esc(b.jumlah)} dari ${esc(b.dari)}`).join(', ') || '0';
       const kartu = [
-        [r.total, 'Total pesan'], [r.hari_ini, 'Pesan hari ini'], [r.foto, 'Foto'],
+        [r.total, 'Total pesan'], [r.hari_ini, 'Pesan hari ini'], [r.foto, 'Foto'], [r.suara, 'Pesan suara'],
         [r.diedit, 'Diedit'], [r.dihapus, 'Dihapus pengguna'],
         [r.jumlah_langganan, 'Perangkat push'],
         [ukuran(r.ukuran_db), 'Ukuran database'], [ukuran(r.ukuran_foto), 'Ukuran foto'],
@@ -223,6 +224,7 @@
         body.innerHTML = r.pesan.map(m => {
           let isi;
           if (m.dihapus) isi = '<span class="kecil"><em>Pesan ini telah dihapus pengguna</em></span>';
+          else if (m.tipe === 'suara') isi = `<a href="/static/uploads/${encodeURIComponent(m.isi)}" target="_blank">🎤 Pesan suara</a>`;
           else if (m.tipe === 'gambar') isi = `<a href="/static/uploads/${encodeURIComponent(m.isi)}" target="_blank">📷 ${esc(m.isi)}</a>`;
           else isi = esc(m.isi) + (m.diedit ? ' <span class="tag">diedit</span>' : '');
           return `<tr id="baris-${m.id}"><td>${m.id}</td><td class="kecil">${esc(m.waktu)}</td>` +

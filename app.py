@@ -1,6 +1,6 @@
 from gevent import monkey
 monkey.patch_all()
-from flask import Flask, render_template, request, jsonify, send_from_directory, session
+from flask import Flask, render_template, request, jsonify, send_from_directory, session, make_response
 from flask_socketio import SocketIO, send, emit
 import sqlite3
 import os
@@ -57,7 +57,7 @@ app.config['PERMANENT_SESSION_LIFETIME'] = 3600
 UPLOAD_FOLDER = os.path.join(DATA_DIR, 'uploads') if os.environ.get('DATA_DIR') else os.path.join(BASE_DIR, 'static', 'uploads')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = 12 * 1024 * 1024
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
@@ -183,6 +183,10 @@ def handle_user_online(data):
     online_users[request.sid] = nama
     print(f"🟢 {nama} ONLINE")
 
+    # Panggilan yang masih berdering (mis. penerima baru membuka aplikasi dari notifikasi)
+    if panggilan and panggilan['status'] == 'berdering' and panggilan['penelpon'] != nama:
+        emit('call_incoming', {'dari': panggilan['penelpon']})
+
     # Broadcast status online ke semua
     emit('update_status', {'nama': nama, 'status': 'online'}, broadcast=True)
 
@@ -227,6 +231,7 @@ def handle_tandai_dibaca():
 def handle_disconnect():
     nama = online_users.pop(request.sid, None)
     aktif_users.discard(request.sid)
+    akhiri_panggilan_jika_terlibat(request.sid, 'terputus')
     if nama:
         print(f"🔴 {nama} OFFLINE")
         tz_jakarta = pytz.timezone('Asia/Jakarta')
@@ -267,6 +272,10 @@ def handle_message(data):
     pengirim = data.get('pengirim')
     isi = data.get('isi')
     tipe = data.get('tipe', 'teks')
+    if tipe not in ('teks', 'gambar', 'suara'):
+        return {'status': 'error'}
+    if tipe != 'teks' and (not isinstance(isi, str) or os.path.basename(isi) != isi):
+        return {'status': 'error'}
     balas_id = data.get('balas_id')
     klien_id = data.get('klien_id')
 
@@ -299,7 +308,7 @@ def handle_message(data):
 
     # Push hanya ke yang tidak sedang membuka chat
     nama_aktif = {online_users[sid] for sid in aktif_users if sid in online_users}
-    ringkas = isi if tipe == 'teks' else "📷 Mengirim foto"
+    ringkas = isi if tipe == 'teks' else ("🎤 Pesan suara" if tipe == 'suara' else "📷 Mengirim foto")
     kirim_push_ke_semua(pengirim, ringkas, lewati=nama_aktif)
     return {'status': 'ok', 'id': pesan_id, 'klien_id': klien_id}
 
@@ -352,7 +361,7 @@ def catat_hasil_push(endpoint, hasil):
     except Exception as e:
         print(f"Gagal mencatat hasil push: {e}")
 
-def kirim_push_ke_semua(pengirim, isi, lewati=()):
+def kirim_push_ke_semua(pengirim, isi, lewati=(), judul=None, tag=None):
     """Kirim push ke semua subscriber kecuali pengirim dan yang sedang membuka chat."""
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -379,11 +388,11 @@ def kirim_push_ke_semua(pengirim, isi, lewati=()):
                     "keys": {"p256dh": p256dh, "auth": auth}
                 },
                 data=json.dumps({
-                    "title": f"Pesan baru dari {pengirim}",
-                    "body": isi if jumlah <= 1 else f"{jumlah} pesan baru · {isi}",
+                    "title": judul or f"Pesan baru dari {pengirim}",
+                    "body": isi if (judul or jumlah <= 1) else f"{jumlah} pesan baru · {isi}",
                     "icon": "/static/icon-192.png",
                     "badge": "/static/icon-192.png",
-                    "tag": f"chat-{pengirim}",
+                    "tag": tag or f"chat-{pengirim}",
                     "unread": jumlah,
                     "url": "/"
                 }),
@@ -407,6 +416,110 @@ def kirim_push_ke_semua(pengirim, isi, lewati=()):
         except Exception as e:
             print(f"❌ Error push ke {nama}: {e}")
             catat_hasil_push(endpoint, f"error: {type(e).__name__}")
+
+# --- TELEPON SUARA (signaling WebRTC; suara lewat peer-to-peer, bukan lewat server) ---
+panggilan = None  # {'penelpon','penelpon_sid','penerima_sid','status': 'berdering'|'aktif','id'}
+DERING_DETIK = 45
+
+def sid_lawan(nama):
+    return [sid for sid, nm in online_users.items() if nm != nama]
+
+def akhiri_panggilan(alasan, kecuali=None):
+    global panggilan
+    p = panggilan
+    panggilan = None
+    if not p:
+        return
+    target = {p['penelpon_sid'], p.get('penerima_sid')}
+    if p['status'] == 'berdering':
+        target |= set(sid_lawan(p['penelpon']))
+    for sid in target:
+        if sid and sid != kecuali:
+            socketio.emit('call_ended', {'alasan': alasan}, to=sid)
+
+def akhiri_panggilan_jika_terlibat(sid, alasan):
+    p = panggilan
+    if not p:
+        return
+    if sid == p['penelpon_sid'] or sid == p.get('penerima_sid'):
+        akhiri_panggilan(alasan, kecuali=sid)
+
+def batas_dering(id_panggilan):
+    socketio.sleep(DERING_DETIK)
+    if panggilan and panggilan['id'] == id_panggilan and panggilan['status'] == 'berdering':
+        akhiri_panggilan('tidak_dijawab')
+
+@socketio.on('call_invite')
+def handle_call_invite(data=None):
+    global panggilan
+    nama = online_users.get(request.sid)
+    if not nama:
+        return {'status': 'error'}
+    if panggilan:
+        return {'status': 'sibuk'}
+    panggilan = {'id': uuid.uuid4().hex, 'penelpon': nama, 'penelpon_sid': request.sid,
+                 'penerima_sid': None, 'status': 'berdering'}
+    for sid in sid_lawan(nama):
+        emit('call_incoming', {'dari': nama}, to=sid)
+    nama_aktif = {online_users[s] for s in aktif_users if s in online_users}
+    socketio.start_background_task(
+        kirim_push_ke_semua, nama, "Ketuk untuk menjawab", nama_aktif,
+        f"Panggilan suara dari {nama}", f"call-{nama}")
+    socketio.start_background_task(batas_dering, panggilan['id'])
+    return {'status': 'ok'}
+
+@socketio.on('call_accept')
+def handle_call_accept(data=None):
+    p = panggilan
+    nama = online_users.get(request.sid)
+    if not p or p['status'] != 'berdering' or not nama or nama == p['penelpon']:
+        return {'status': 'error'}
+    p['status'] = 'aktif'
+    p['penerima_sid'] = request.sid
+    emit('call_accepted', {}, to=p['penelpon_sid'])
+    for sid in sid_lawan(p['penelpon']):
+        if sid != request.sid:
+            emit('call_taken', {}, to=sid)
+    return {'status': 'ok'}
+
+@socketio.on('call_reject')
+def handle_call_reject(data=None):
+    p = panggilan
+    nama = online_users.get(request.sid)
+    if p and p['status'] == 'berdering' and nama and nama != p['penelpon']:
+        akhiri_panggilan('ditolak')
+
+@socketio.on('call_end')
+def handle_call_end(data=None):
+    p = panggilan
+    if p and request.sid in (p['penelpon_sid'], p.get('penerima_sid')):
+        akhiri_panggilan('selesai', kecuali=request.sid)
+    elif p and p['status'] == 'berdering' and online_users.get(request.sid) == p['penelpon']:
+        akhiri_panggilan('selesai', kecuali=request.sid)
+
+@socketio.on('call_signal')
+def handle_call_signal(data):
+    p = panggilan
+    if not p or p['status'] != 'aktif':
+        return
+    if request.sid == p['penelpon_sid']:
+        tujuan = p['penerima_sid']
+    elif request.sid == p['penerima_sid']:
+        tujuan = p['penelpon_sid']
+    else:
+        return
+    if tujuan:
+        emit('call_signal', data, to=tujuan)
+
+@app.route('/ice-config')
+def ice_config():
+    servers = [{'urls': 'stun:stun.l.google.com:19302'}]
+    turn = os.environ.get('TURN_URL')
+    if turn:
+        servers.append({'urls': [u.strip() for u in turn.split(',') if u.strip()],
+                        'username': os.environ.get('TURN_USERNAME', ''),
+                        'credential': os.environ.get('TURN_CREDENTIAL', '')})
+    return jsonify({'iceServers': servers})
 
 # --- TYPING ---
 @socketio.on('typing')
@@ -500,6 +613,7 @@ def admin_api_ringkasan():
     total = c.execute("SELECT COUNT(*) FROM pesan").fetchone()[0]
     hari = c.execute("SELECT COUNT(*) FROM pesan WHERE waktu LIKE ?", (hari_ini + '%',)).fetchone()[0]
     foto = c.execute("SELECT COUNT(*) FROM pesan WHERE tipe = 'gambar'").fetchone()[0]
+    suara = c.execute("SELECT COUNT(*) FROM pesan WHERE tipe = 'suara'").fetchone()[0]
     dihapus = c.execute("SELECT COUNT(*) FROM pesan WHERE dihapus = 1").fetchone()[0]
     diedit = c.execute("SELECT COUNT(*) FROM pesan WHERE diedit = 1").fetchone()[0]
     per_pengirim = [{'nama': n, 'jumlah': j} for n, j in
@@ -514,7 +628,7 @@ def admin_api_ringkasan():
     except OSError:
         ukuran_db = 0
     return jsonify({
-        'total': total, 'hari_ini': hari, 'foto': foto, 'dihapus': dihapus, 'diedit': diedit,
+        'total': total, 'hari_ini': hari, 'foto': foto, 'suara': suara, 'dihapus': dihapus, 'diedit': diedit,
         'per_pengirim': per_pengirim, 'belum_dibaca': belum, 'jumlah_langganan': subs,
         'ukuran_db': ukuran_db, 'ukuran_foto': ukuran_folder(UPLOAD_FOLDER),
     })
@@ -566,6 +680,8 @@ def admin_api_pesan():
         kondisi.append("waktu < ?"); param.append(sampai + ' 24')
     if tipe == 'gambar':
         kondisi.append("tipe = 'gambar'")
+    elif tipe == 'suara':
+        kondisi.append("tipe = 'suara'")
     elif tipe == 'teks':
         kondisi.append("tipe = 'teks'")
     elif tipe == 'dihapus':
@@ -626,6 +742,22 @@ def upload_image():
     filepath = os.path.join(UPLOAD_FOLDER, filename)
     file.save(filepath)
 
+    return jsonify({'status': 'ok', 'filename': filename})
+
+# --- UPLOAD PESAN SUARA ---
+@app.route('/upload-audio', methods=['POST'])
+def upload_audio():
+    file = request.files.get('file')
+    if not file:
+        return jsonify({'status': 'error', 'message': 'Tidak ada file'}), 400
+    jenis = (file.mimetype or '').split(';')[0].strip().lower()
+    ekstensi = {'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a',
+                'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'video/webm': 'webm'}
+    ext = ekstensi.get(jenis)
+    if not ext:
+        return jsonify({'status': 'error', 'message': 'Format audio tidak didukung'}), 400
+    filename = f"{uuid.uuid4().hex}.{ext}"
+    file.save(os.path.join(UPLOAD_FOLDER, filename))
     return jsonify({'status': 'ok', 'filename': filename})
 
 # --- SIMPAN PUSH SUBSCRIPTION ---
